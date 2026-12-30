@@ -229,6 +229,20 @@ func TestHostLimiterBoundsConcurrency(t *testing.T) {
 	}
 }
 
+func TestClientTransportDisablesKeepAlivesToAvoidIdleChannelNoise(t *testing.T) {
+	c := NewClient(nil, time.Hour, time.Second)
+	tr, ok := c.HTTP.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("unexpected transport type %T", c.HTTP.Transport)
+	}
+	if !tr.DisableKeepAlives {
+		t.Error("keep-alives should be disabled so unsolicited idle-channel data cannot pollute scans")
+	}
+	if tr.ForceAttemptHTTP2 {
+		t.Error("HTTP/2 should stay disabled for predictable legacy-site probes")
+	}
+}
+
 func TestCachedResponseJSONRoundTrip(t *testing.T) {
 	in := CachedResponse{Status: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: []byte("x"), FinalURL: "https://example.com"}
 	b, err := json.Marshal(in)

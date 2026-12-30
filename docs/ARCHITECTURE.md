@@ -146,6 +146,10 @@ the engine's emit mutex.
   6-redirect cap (or no redirects for `response_url` rules), response bodies
   bounded (default 1 MiB, probes 512 KiB, search/update 1 MiB), per-request
   timeout, HTTP/1.1 deliberately for predictable legacy-site behavior.
+  Keep-alives are disabled so servers that push unsolicited data (for example
+  DDoS-Guard challenge HTML) onto idle sockets cannot pollute scans or trigger
+  `net/http` idle-channel diagnostics. The binary also silences Go's standard
+  logger; ANON reports source failures through its own UI and audit records.
 - **Retries/rate limits:** ANON does not automatically retry throttled requests.
   HTTP 429/5xx/403 and GitHub rate-limit errors are surfaced per source; GitHub
   reset time is reported when available. This respects upstream limits.

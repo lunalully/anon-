@@ -24,7 +24,7 @@ import (
 const (
 	// DefaultUserAgent identifies ANON honestly to every source. ANON does not
 	// impersonate browsers or attempt to evade bot protections.
-	DefaultUserAgent = "ANON/1.0.1 (+https://github.com/lunalully/anon-; public-source OSINT)"
+	DefaultUserAgent = "ANON/1.0.2 (+https://github.com/lunalully/anon-; public-source OSINT)"
 	// DefaultTimeout is used when no timeout is configured.
 	DefaultTimeout = 20 * time.Second
 	// DefaultMaxBodyBytes bounds memory use for any single response.
@@ -70,11 +70,11 @@ func NewClient(cache CacheStore, cacheTTL, timeout time.Duration) *Client {
 		DialContext: (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		// HTTP/1.1 is used deliberately: several legacy sites mishandle
 		// HTTP/2 HEAD requests (sending DATA frames and logging protocol
-		// errors). HTTP/1.1 keeps probes predictable and quiet.
+		// errors). Keep-alives are disabled so servers that push unsolicited
+		// data (DDoS-Guard challenge pages, late redirects) onto idle sockets
+		// cannot pollute the scan or trigger net/http idle-channel diagnostics.
 		ForceAttemptHTTP2:     false,
-		MaxIdleConns:          100,
-		MaxIdleConnsPerHost:   4,
-		IdleConnTimeout:       60 * time.Second,
+		DisableKeepAlives:     true,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: time.Second,
 		ResponseHeaderTimeout: 0, // bounded by per-request context deadline

@@ -13,7 +13,7 @@ Global flags (valid before or after subcommands, and after positional arguments)
 | `--config <path>` | Config file (default `$ANON_CONFIG` or `~/.config/anon/config.yaml`) |
 | `--no-color` | Disable ANSI colors (`NO_COLOR` env is also honored) |
 | `-h, --help` | Help for any command |
-| `-v, --version` | Print `anon version 1.0.1` |
+| `-v, --version` | Print `anon version 1.0.2` |
 
 Terminal behavior adapts automatically: non-TTY output has no color/spinner and
 prints plain completion lines; `--json` suppresses all progress output so stdout

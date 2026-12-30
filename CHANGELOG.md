@@ -4,6 +4,22 @@ All notable changes to ANON are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] — 2026-12-30
+
+### Fixed
+
+- **Terminal pollution during scans:** servers that send unsolicited data on idle
+  HTTP connections (observed with DDoS-Guard challenge HTML on `--deep` runs)
+  caused Go's `net/http` transport to print `Unclassified response received on
+  idle HTTP channel starting with ...` plus raw HTML into the live CLI output.
+  - HTTP keep-alives are now disabled, so no idle channels remain to receive
+    late/unsolicited payloads.
+  - The Go standard logger is silenced in the binary; ANON reports real HTTP
+    failures through its own UI and module audit records instead.
+- Added a transport regression test and updated docs/version to 1.0.2.
+
+[1.0.2]: https://github.com/lunalully/anon-/releases/tag/v1.0.2
+
 ## [1.0.1] — 2026-12-30
 
 ### Changed

@@ -29,7 +29,7 @@ environment variables. This document describes what is requested and stored.
 
 ## Request behavior
 
-- **User-Agent:** `ANON/1.0.1 (+https://github.com/lunalully/anon-; public-source OSINT)`.
+- **User-Agent:** `ANON/1.0.2 (+https://github.com/lunalully/anon-; public-source OSINT)`.
   No browser impersonation.
 - **Rate limiting:** per-host limiter (default 3 concurrent, 120 ms minimum spacing)
   plus module concurrency limits. Throttled/refused responses are reported, not
@@ -42,7 +42,9 @@ environment variables. This document describes what is requested and stored.
   `response_url` rules. Site probes ending on a different registrable domain are
   treated as uncertain.
 - **HTTP/1.1** transport is used deliberately to avoid legacy-server HTTP/2 HEAD
-  protocol issues.
+  protocol issues. Keep-alives are disabled so late/unsolicited server data on
+  idle sockets (e.g. DDoS-Guard challenge HTML) never appears in output; Go's
+  standard logger is silenced so transport diagnostics cannot corrupt the live UI.
 
 ## Rate limits and quotas (practical notes)
 
