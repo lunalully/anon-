@@ -1,0 +1,105 @@
+# ANON example configuration
+# Copy to ~/.config/anon/config.yaml or run: anon config init
+# API keys can also be supplied through environment variables (recommended):
+#   GITHUB_TOKEN, HIBP_API_KEY, BRAVE_API_KEY, SERPER_API_KEY, ANON_SEARXNG_URL
+# Environment variables override values in this file and are never persisted
+# by `anon config set`.
+
+version: 1
+
+# Interface language: en or pt-BR
+language: en
+
+# Maximum number of module tasks executed concurrently.
+workers: 8
+
+# Per-HTTP-request timeout (Go duration string or integer seconds).
+timeout: 20s
+
+# Hard budget for one investigation; partial results are kept on expiry.
+investigation_timeout: 5m
+
+cache:
+  enabled: true
+  ttl: 24h
+  max_entries: 5000
+
+storage:
+  # SQLite database (investigations, evidence, correlations, audit rows, cache).
+  database: ~/.local/share/anon/anon.db
+  # Portable JSON exports consumed by `anon analyze ./results/`.
+  results_dir: ./results
+
+# Default output directory for `anon report`.
+reports_dir: ./reports
+
+# Optional API keys. Prefer environment variables on shared machines.
+api_keys:
+  github: ""   # GITHUB_TOKEN (optional; raises GitHub API limits)
+  hibp: ""     # HIBP_API_KEY (required for Have I Been Pwned breach checks)
+  brave: ""    # BRAVE_API_KEY (requires sources.web.brave: true)
+  serper: ""   # SERPER_API_KEY (requires sources.web.serper: true)
+
+modules:
+  username:
+    enabled: true
+    max_concurrency: 12
+  person:
+    enabled: true
+    max_concurrency: 3
+  email:
+    enabled: true
+    max_concurrency: 4
+  social:
+    enabled: true
+    max_concurrency: 4
+  github:
+    enabled: true
+    max_concurrency: 2
+  web:
+    enabled: true
+    max_concurrency: 3
+  correlation:
+    enabled: true      # mandatory analyzer; cannot be disabled
+    max_concurrency: 1
+
+sources:
+  username:
+    # Optional path to a custom Sherlock-format manifest; empty uses the
+    # embedded, attributed snapshot (see data/SNAPSHOT.md).
+    dataset_path: ""
+    include_nsfw: false
+    # 0 = no cap; otherwise limits how many sites are selected per task.
+    max_sites: 0
+  person:
+    wikipedia: true
+    wikidata: true
+    github_users: true     # runs once on the primary name per investigation
+    wikipedia_lang: en
+    max_candidates: 5
+    max_search_hits: 10
+  email:
+    gravatar: true         # sends the MD5 hash of the email to Gravatar
+    hibp: true             # skipped automatically when no HIBP key is set
+    github_commits: true   # GitHub commit search (10 requests/min unauthenticated)
+    max_commits: 10
+  social:
+    hackernews: true
+    gitlab: true
+    keybase: true
+  github:
+    include_forks: false
+    max_repos: 20
+    max_orgs: 10
+  web:
+    duckduckgo: true       # DuckDuckGo Instant Answer API (limited coverage)
+    hackernews: true       # Hacker News Algolia search API
+    brave: false           # requires api_keys.brave / BRAVE_API_KEY
+    serper: false          # requires api_keys.serper / SERPER_API_KEY
+    searxng_url: ""        # e.g. https://searx.example.org (JSON API enabled)
+    max_results: 10        # per provider
+ui:
+  color: true
+  animations: true
+  spinner: true
+  compact: false

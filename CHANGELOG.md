@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to ANON are documented in this file. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases use
+[Semantic Versioning](https://semver.org/).
+
+## [1.0.0] — 2026-12-30
+
+### Added
+
+- **Core engine**: concurrent task runner with global worker pool, per-module
+  concurrency limits, context cancellation/timeouts, panic recovery, partial
+  result persistence and structured progress events.
+- **Planner**: username (fast/deep/`--site`/`--also`), person (fast/deep with
+  name variants and derived handles), email, social, GitHub and automatic
+  deep-target detection.
+- **Username Intelligence**: native rule engine over an embedded Sherlock
+  manifest snapshot (595 objects, 560+ compatible non-NSFW sites) with status,
+  content-marker and redirect rules; WAF/challenge detection; negative-control
+  false-positive validation; curated fast set.
+- **Person Intelligence**: Wikipedia, Wikidata and GitHub user search; name
+  normalization, name variations and name-derived handle candidates.
+- **Email Intelligence**: DNS MX/SPF/DMARC, Gravatar public profile (MD5 hash),
+  Have I Been Pwned breach names (optional API key), public GitHub commit
+  search, and public web mentions. No account enumeration or credential access.
+- **Social Intelligence**: exact-username lookups via Hacker News Firebase,
+  GitLab API v4 and Keybase public lookup.
+- **GitHub Intelligence**: profile, owned repositories, public organizations
+  and recent public events (`--deep`), optional token.
+- **Web / Digital Footprint**: DuckDuckGo Instant Answer, Hacker News Algolia,
+  optional Brave Search, Serper.dev and operator-supplied SearXNG providers;
+  no HTML scraping or CAPTCHA bypass; cross-provider URL deduplication.
+- **Correlation Engine**: transparent fixed factor table, 0–100 scores,
+  `VERIFIED`/`POTENTIAL`/`UNVERIFIED` statuses, explicit collision penalties,
+  cross-profile link analysis, website-field matching and per-edge limitations.
+- **Storage**: pure-Go SQLite persistence for investigations, evidence,
+  correlations, module audit rows and HTTP cache; deterministic evidence IDs.
+- **Reporting**: self-contained dark/neon-green HTML, portable JSON, TXT and
+  CSV; export files for `anon analyze`; reports written with `0600` permissions.
+- **Analysis**: reload exports/DB runs, re-correlate in memory, compare runs and
+  report added/removed/changed evidence and relationships.
+- **CLI**: one-shot commands, interactive green console with numbered menu and
+  free-form commands, English and pt-BR interface, live spinner/progress bar,
+  module manager, update checker and configuration management.
+- **Security**: secrets masked in output, environment overrides never persisted
+  by `config set`, authenticated requests excluded from cache, URL secrets
+  redacted from errors, config/report files written with restrictive modes.
+- **Quality**: unit tests for all subsystems, fake-server integration tests,
+  black-box CLI integration tests, benchmarks, smoke script and CI workflow.
+- **Documentation**: README, OSINT tool research, architecture, module,
+  confidence, CLI, configuration, data source, security and development docs.
+
+[1.0.0]: https://github.com/lunalully/anon-/releases/tag/v1.0.0

@@ -1,0 +1,26 @@
+# Build artifacts
+/bin/
+/dist/
+*.test
+coverage.out
+coverage.html
+
+# Runtime data (investigations can contain personal data; never commit)
+/results/
+/reports/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Local configuration and secrets
+config.yaml
+.env
+.env.*
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
