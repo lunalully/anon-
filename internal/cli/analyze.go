@@ -134,7 +134,7 @@ func (a *App) loadAnalysisInputs(ref string) (mode string, invs []*models.Invest
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	if inv, err := a.db.GetInvestigation(ctx, ref); err == nil {
+	if inv, err := a.resolveStoredInvestigation(ctx, ref); err == nil {
 		invs = append(invs, inv)
 		if prev, perr := a.loadPreviousSameGroup(inv); perr == nil && prev != nil {
 			invs = append(invs, prev)

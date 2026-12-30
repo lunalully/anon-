@@ -13,7 +13,7 @@ Global flags (valid before or after subcommands, and after positional arguments)
 | `--config <path>` | Config file (default `$ANON_CONFIG` or `~/.config/anon/config.yaml`) |
 | `--no-color` | Disable ANSI colors (`NO_COLOR` env is also honored) |
 | `-h, --help` | Help for any command |
-| `-v, --version` | Print `anon version 1.0.4` |
+| `-v, --version` | Print `anon version 1.0.5` |
 
 Terminal behavior adapts automatically: non-TTY output has no color/spinner and
 prints plain completion lines; `--json` suppresses all progress output so stdout
@@ -110,8 +110,9 @@ in memory and compares runs.
   (`deep_*` folded to base) + query; each group with ≥2 runs gets a diff between
   its two newest runs.
 - **File:** loads one export; no automatic comparison.
-- **DB investigation ID:** loads that run and, when present, the previous run of
-  the same group for comparison.
+- **DB investigation ID:** loads that run (exact ID or a unique ID prefix, e.g. a
+  truncated paste) and, when present, the previous run of the same group for
+  comparison. An ambiguous prefix fails and lists the matching IDs.
 - **DB target:** loads up to 10 recent runs with that exact query (latest first).
 - `--compare <ref>`: explicit older comparison reference (ID, target or single
   JSON file). If timestamps indicate the opposite order, the older/newer pair is
@@ -133,9 +134,12 @@ JSON output shape (`--json`):
 
 ### `anon report <target|investigation-id> [flags]`
 
-Resolves the investigation by exact ID first, then latest DB run whose query
-matches (case-insensitive) and writes a **simple list of where each finding was
-found and its link** — no summaries, correlations, factors or module audit.
+Resolves the investigation by exact ID first, then by **unique ID prefix** (so a
+truncated paste such as `inv_20261230t220705_f95a3180c` resolves when it matches
+only `…f95a3180ce`; an ambiguous prefix lists the matching IDs and exits 1), then
+by latest DB run whose query matches (case-insensitive). Writes a **simple list
+of where each finding was found and its link** — no summaries, correlations,
+factors or module audit.
 By default only the **TXT** report is generated (`anon report <alvo|id>`); use
 `--format` to request other formats or `--format all` for all four.
 

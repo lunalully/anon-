@@ -43,7 +43,7 @@ $ anon user torvalds --site github
       limit: Shared usernames are common; matching handles do not establish that accounts belong to the same person.
 ```
 
-ANON is a v1.0.4 implementation: every module listed below is implemented and tested
+ANON is a v1.0.5 implementation: every module listed below is implemented and tested
 against fake servers and/or the real public APIs. Nothing is a mocked module.
 
 ---
@@ -198,7 +198,7 @@ make install               # or: go install ./cmd/anon
 Manual build:
 
 ```bash
-CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.0.4" -o bin/anon ./cmd/anon
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.0.5" -o bin/anon ./cmd/anon
 ```
 
 Cross-compilation works with the usual `GOOS`/`GOARCH` variables because SQLite
@@ -324,7 +324,8 @@ ANON > DIGITAL INTELLIGENCE
 
 `anon report <target|id>` resolves the latest matching investigation and, **by
 default, writes only `<id>.txt`** — a **simple list** containing only where each
-finding was found and its link:
+finding was found and its link. IDs may be exact or a unique prefix (truncated
+pastes resolve automatically; ambiguous prefixes list the matching IDs):
 
 ```text
 ANON // luna

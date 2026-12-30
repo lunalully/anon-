@@ -31,7 +31,7 @@ a reproducible-flagged build and the smoke script.
 
 ### Version injection
 
-`cmd/anon/main.go` declares `var version = cli.Version` (`1.0.4`). `Makefile`
+`cmd/anon/main.go` declares `var version = cli.Version` (`1.0.5`). `Makefile`
 injects `-X main.version=$(VERSION)`; override with `make build VERSION=1.0.1`.
 `anon version` and `--version` report the injected value. Keep `CHANGELOG.md`
 and the README/LDFLAGS version aligned on release.

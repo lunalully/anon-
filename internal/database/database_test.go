@@ -131,6 +131,47 @@ func TestSQLiteRoundTripAndDuplicateEvidenceIDsAcrossInvestigations(t *testing.T
 	}
 }
 
+func TestFindInvestigationIDsByPrefix(t *testing.T) {
+	db, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	t0 := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+	for i, id := range []string{"inv_20261230t220705_f95a3180ce", "inv_20261230t220705_f95a3180cf", "inv_20261230t220442_4355faa697"} {
+		inv := sampleInvestigation(id, "user", "luna", t0.Add(time.Duration(i)*time.Minute))
+		if err := db.SaveInvestigation(ctx, inv); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Exact ID and a truncated ID missing its final character.
+	ids, err := db.FindInvestigationIDsByPrefix(ctx, "inv_20261230t220705_f95a3180ce", 5)
+	if err != nil || len(ids) != 1 || ids[0] != "inv_20261230t220705_f95a3180ce" {
+		t.Errorf("full-prefix lookup = %v, %v", ids, err)
+	}
+	ids, err = db.FindInvestigationIDsByPrefix(ctx, "inv_20261230t220442_4355faa69", 5)
+	if err != nil || len(ids) != 1 || ids[0] != "inv_20261230t220442_4355faa697" {
+		t.Errorf("unique truncated prefix = %v, %v", ids, err)
+	}
+	// Case-insensitive matching; a shared truncated prefix returns both IDs.
+	ids, err = db.FindInvestigationIDsByPrefix(ctx, "INV_20261230T220705_F95A3180C", 5)
+	if err != nil || len(ids) != 2 {
+		t.Errorf("uppercase shared prefix = %v, %v", ids, err)
+	}
+	// Literal matching: SQL wildcards are not expanded.
+	if ids, err := db.FindInvestigationIDsByPrefix(ctx, "inv_%", 5); err != nil || len(ids) != 0 {
+		t.Errorf("wildcard prefix should not match: %v, %v", ids, err)
+	}
+	if ids, err := db.FindInvestigationIDsByPrefix(ctx, "", 5); err != nil || len(ids) != 0 {
+		t.Errorf("empty prefix = %v, %v", ids, err)
+	}
+	ids, err = db.FindInvestigationIDsByPrefix(ctx, "inv_", 2)
+	if err != nil || len(ids) != 2 {
+		t.Errorf("limited prefix = %v, %v", ids, err)
+	}
+}
+
 func TestSQLiteFilePersistenceWithSpacesAndCache(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "dir with spaces")
 	path := filepath.Join(dir, "anon test.db")

@@ -4,6 +4,21 @@ All notable changes to ANON are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.5] — 2026-12-30
+
+### Fixed
+
+- `anon report` and `anon analyze` now resolve **unique investigation ID
+  prefixes**. A truncated paste missing the final character(s) — for example
+  `inv_20261230t220705_f95a3180c` for `inv_20261230t220705_f95a3180ce` — resolves
+  to the stored run instead of failing with "no stored investigation matches".
+- Ambiguous prefixes fail clearly, listing the matching IDs; exact IDs and target
+  queries still work as before.
+- Added literal prefix lookup in SQLite (case-insensitive, no SQL wildcard
+  expansion), unit/integration tests and documentation.
+
+[1.0.5]: https://github.com/lunalully/anon-/releases/tag/v1.0.5
+
 ## [1.0.4] — 2026-12-30
 
 ### Fixed

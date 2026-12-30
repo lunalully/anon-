@@ -116,7 +116,7 @@ func TestCLIConfigModulesAndHelp(t *testing.T) {
 
 	r := runAnon(t, bin, env, "", "version")
 	mustOK(t, r, "version")
-	if !strings.Contains(r.stdout, "anon 1.0.4") {
+	if !strings.Contains(r.stdout, "anon 1.0.5") {
 		t.Errorf("version output = %q", r.stdout)
 	}
 	r = runAnon(t, bin, env, "", "--help")
@@ -316,6 +316,23 @@ func TestCLIReportAnalyzeAndInteractive(t *testing.T) {
 		if strings.Contains(txt, forbidden) {
 			t.Errorf("default TXT report should be a simple list, found %q", forbidden)
 		}
+	}
+
+	// A truncated unique investigation ID (missing final characters) resolves.
+	prefixOut := filepath.Join(dir, "prefix-report")
+	r = runAnon(t, bin, env, "", "report", "inv_new_fixtur", "--out", prefixOut, "--json", "--config", cfg)
+	mustOK(t, r, "report with unique ID prefix")
+	defRep.Files = nil
+	if err := json.Unmarshal([]byte(r.stdout), &defRep); err != nil {
+		t.Fatalf("prefix report JSON invalid: %v\n%s", err, r.stdout)
+	}
+	if len(defRep.Files) != 1 || filepath.Base(defRep.Files[0]) != "inv_new_fixture.txt" {
+		t.Errorf("truncated ID report files = %v, want inv_new_fixture.txt", defRep.Files)
+	}
+	// An ambiguous prefix is rejected with the matching IDs.
+	r = runAnon(t, bin, env, "", "report", "inv_", "--out", prefixOut, "--config", cfg)
+	if r.code == 0 || !strings.Contains(r.stderr, "ambiguous investigation ID prefix") || !strings.Contains(r.stderr, "inv_new_fixture") {
+		t.Errorf("ambiguous ID prefix should fail clearly: code=%d stderr=%q", r.code, r.stderr)
 	}
 
 	// Analyze the exported directory: comparison identifies added C and removed A.

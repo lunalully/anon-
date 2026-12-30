@@ -402,6 +402,33 @@ func (db *DB) LatestForQuery(ctx context.Context, query, kind string) (string, e
 	return id, err
 }
 
+// FindInvestigationIDsByPrefix returns up to limit investigation IDs whose
+// beginning matches prefix. Matching is literal (no SQL wildcard expansion)
+// and is intended to resolve truncated IDs copied from a terminal.
+func (db *DB) FindInvestigationIDsByPrefix(ctx context.Context, prefix string, limit int) ([]string, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	prefix = strings.ToLower(strings.TrimSpace(prefix))
+	if prefix == "" {
+		return nil, nil
+	}
+	rows, err := db.sql.QueryContext(ctx, `SELECT id FROM investigations WHERE substr(id, 1, length(?)) = ? ORDER BY completed_at DESC, rowid DESC LIMIT ?`, prefix, prefix, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // RecentForQuery returns up to limit full investigations for a query ordered
 // newest first. When kind is empty, investigations of all kinds are returned.
 func (db *DB) RecentForQuery(ctx context.Context, query, kind string, limit int) ([]*models.Investigation, error) {

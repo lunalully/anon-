@@ -38,8 +38,55 @@ func (a *App) newReportCommand() *cobra.Command {
 	return cmd
 }
 
-// resolveInvestigation finds an investigation by exact ID first, then by
-// exact target query (latest run).
+// resolveIDPrefix resolves a unique investigation ID prefix (for example a
+// truncated paste ending with `inv_...f95a3180c`). Exact IDs are handled by the
+// caller; ambiguous prefixes return a helpful error instead of guessing.
+func (a *App) resolveIDPrefix(ctx context.Context, ref string) (string, bool, error) {
+	lower := strings.ToLower(strings.TrimSpace(ref))
+	if !strings.HasPrefix(lower, "inv_") {
+		return "", false, nil
+	}
+	matches, err := a.db.FindInvestigationIDsByPrefix(ctx, lower, 6)
+	if err != nil {
+		return "", false, err
+	}
+	switch len(matches) {
+	case 0:
+		return "", false, nil
+	case 1:
+		return matches[0], true, nil
+	default:
+		shown := matches
+		suffix := ""
+		if len(shown) > 5 {
+			shown = shown[:5]
+			suffix = ", …"
+		}
+		return "", false, fmt.Errorf("ambiguous investigation ID prefix %q matches %d investigations (%s%s); use the full ID", ref, len(matches), strings.Join(shown, ", "), suffix)
+	}
+}
+
+// resolveStoredInvestigation resolves an exact ID or a unique ID prefix.
+func (a *App) resolveStoredInvestigation(ctx context.Context, ref string) (*models.Investigation, error) {
+	inv, err := a.db.GetInvestigation(ctx, ref)
+	if err == nil {
+		return inv, nil
+	}
+	if !errors.Is(err, database.ErrNotFound) {
+		return nil, err
+	}
+	fullID, ok, prefixErr := a.resolveIDPrefix(ctx, ref)
+	if prefixErr != nil {
+		return nil, prefixErr
+	}
+	if !ok {
+		return nil, database.ErrNotFound
+	}
+	return a.db.GetInvestigation(ctx, fullID)
+}
+
+// resolveInvestigation finds an investigation by exact ID first, then by unique
+// ID prefix, then by exact target query (latest run).
 func (a *App) resolveInvestigation(ref string) (*models.Investigation, error) {
 	if a.db == nil {
 		return nil, errors.New("database is not open")
@@ -50,7 +97,7 @@ func (a *App) resolveInvestigation(ref string) (*models.Investigation, error) {
 	if ref == "" {
 		return nil, errors.New("empty investigation reference")
 	}
-	inv, err := a.db.GetInvestigation(ctx, ref)
+	inv, err := a.resolveStoredInvestigation(ctx, ref)
 	if err == nil {
 		return inv, nil
 	}

@@ -29,7 +29,7 @@ environment variables. This document describes what is requested and stored.
 
 ## Request behavior
 
-- **User-Agent:** `ANON/1.0.4 (+https://github.com/lunalully/anon-; public-source OSINT)`.
+- **User-Agent:** `ANON/1.0.5 (+https://github.com/lunalully/anon-; public-source OSINT)`.
   No browser impersonation.
 - **Rate limiting:** per-host limiter (default 3 concurrent, 120 ms minimum spacing)
   plus module concurrency limits. Throttled/refused responses are reported, not
