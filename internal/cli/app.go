@@ -27,7 +27,7 @@ import (
 )
 
 // Version is the ANON release version reported by the binary.
-const Version = "1.0.2"
+const Version = "1.0.3"
 
 // ExitError carries a process exit code and an optional user-facing error.
 type ExitError struct {

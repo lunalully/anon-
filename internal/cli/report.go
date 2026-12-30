@@ -32,7 +32,7 @@ func (a *App) newReportCommand() *cobra.Command {
 			return a.runReport(args[0], format, outDir, jsonOut)
 		},
 	}
-	cmd.Flags().StringVar(&format, "format", "all", "comma-separated formats: html,json,txt,csv or all")
+	cmd.Flags().StringVar(&format, "format", "txt", "comma-separated formats: html,json,txt,csv or all")
 	cmd.Flags().StringVar(&outDir, "out", "", "output directory (default reports_dir from config)")
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit generated file paths as JSON")
 	return cmd

@@ -288,7 +288,7 @@ func (s *interactiveSession) menuReport() error {
 	if err != nil || !ok {
 		return err
 	}
-	return s.app.runReport(ref, "all", "", false)
+	return s.app.runReport(ref, "txt", "", false)
 }
 
 func (s *interactiveSession) menuModules() error {

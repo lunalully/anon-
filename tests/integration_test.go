@@ -116,7 +116,7 @@ func TestCLIConfigModulesAndHelp(t *testing.T) {
 
 	r := runAnon(t, bin, env, "", "version")
 	mustOK(t, r, "version")
-	if !strings.Contains(r.stdout, "anon 1.0.2") {
+	if !strings.Contains(r.stdout, "anon 1.0.3") {
 		t.Errorf("version output = %q", r.stdout)
 	}
 	r = runAnon(t, bin, env, "", "--help")
@@ -289,6 +289,33 @@ func TestCLIReportAnalyzeAndInteractive(t *testing.T) {
 	mustOK(t, r, "report old id")
 	if !strings.Contains(r.stdout, "REPORTS GENERATED") || !strings.Contains(r.stdout, "HTML") || !strings.Contains(r.stdout, "TXT") {
 		t.Errorf("human report output unexpected:\n%s", r.stdout)
+	}
+
+	// Default report generation (no --format) produces only the simple TXT file.
+	defaultOut := filepath.Join(dir, "default-report")
+	r = runAnon(t, bin, env, "", "report", "inv_new_fixture", "--out", defaultOut, "--json", "--config", cfg)
+	mustOK(t, r, "report default txt")
+	var defRep struct {
+		Files []string `json:"files"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &defRep); err != nil {
+		t.Fatalf("default report JSON invalid: %v\n%s", err, r.stdout)
+	}
+	if len(defRep.Files) != 1 || filepath.Ext(defRep.Files[0]) != ".txt" {
+		t.Fatalf("default report should generate only .txt, got %v", defRep.Files)
+	}
+	txtBytes, err := os.ReadFile(defRep.Files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	txt := string(txtBytes)
+	if !strings.Contains(txt, "ANON // luna") || !strings.Contains(txt, "DUCKDUCKGO result: New C — https://new-c.example/page") || !strings.Contains(txt, "HACKERNEWS result: Shared B — https://shared-b.example/page") {
+		t.Errorf("default TXT report content unexpected:\n%s", txt)
+	}
+	for _, forbidden := range []string{"correlation", "factors", "relationships", "MODULE EXECUTION"} {
+		if strings.Contains(txt, forbidden) {
+			t.Errorf("default TXT report should be a simple list, found %q", forbidden)
+		}
 	}
 
 	// Analyze the exported directory: comparison identifies added C and removed A.

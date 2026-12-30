@@ -4,6 +4,21 @@ All notable changes to ANON are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.3] — 2026-12-30
+
+### Changed
+
+- **`anon report` now generates only TXT by default.** Running
+  `anon report <target|id>` writes a single simple list file
+  `reports/<id>.txt` (`Name — link` per line). Other formats (HTML, JSON, CSV)
+  are generated only when explicitly requested with `--format`
+  (for example `--format html,txt` or `--format all`).
+- Interactive menu option `[8] Generate Report` now also writes only the TXT
+  report.
+- Updated tests, help text and documentation.
+
+[1.0.3]: https://github.com/lunalully/anon-/releases/tag/v1.0.3
+
 ## [1.0.2] — 2026-12-30
 
 ### Fixed

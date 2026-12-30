@@ -43,7 +43,7 @@ $ anon user torvalds --site github
       limit: Shared usernames are common; matching handles do not establish that accounts belong to the same person.
 ```
 
-ANON is a v1.0.2 implementation: every module listed below is implemented and tested
+ANON is a v1.0.3 implementation: every module listed below is implemented and tested
 against fake servers and/or the real public APIs. Nothing is a mocked module.
 
 ---
@@ -198,7 +198,7 @@ make install               # or: go install ./cmd/anon
 Manual build:
 
 ```bash
-CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.0.2" -o bin/anon ./cmd/anon
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.0.3" -o bin/anon ./cmd/anon
 ```
 
 Cross-compilation works with the usual `GOOS`/`GOARCH` variables because SQLite
@@ -253,7 +253,7 @@ anon person <name> [--deep] [--json]
 anon email <address> [--deep] [--json]
 anon deep <target> [--json]          Auto-detects username, person name or email
 anon analyze <file|dir|id|target> [--compare <ref>] [--json]
-anon report <target|id> [--format html,json,txt,csv|all] [--out dir] [--json]
+anon report <target|id> [--format txt|html,json,txt,csv|all] [--out dir] [--json]
 anon config [show|init [--force]|path|get <key>|set <key> <value>]
 anon modules [list|enable <id>|disable <id>] [--json]
 anon update [--json]                 Checks GitHub Releases (does not self-replace)
@@ -322,8 +322,9 @@ ANON > DIGITAL INTELLIGENCE
 
 ## Reports
 
-`anon report <target|id>` resolves the latest matching investigation and writes a
-**simple list** containing only where each finding was found and its link:
+`anon report <target|id>` resolves the latest matching investigation and, **by
+default, writes only `<id>.txt`** — a **simple list** containing only where each
+finding was found and its link:
 
 ```text
 ANON // luna
@@ -337,10 +338,19 @@ Wikipedia article: Luna (singer) — https://en.wikipedia.org/wiki/Luna_(singer)
 
 | Format | File | Contents |
 |---|---|---|
-| HTML | `<id>.html` | Minimal dark/neon-green list: target, date, each item as `Name — clickable link`; no summaries, correlations, factors or audit sections; no JS/CDN |
-| JSON | `<id>.json` | `{"target":"luna","results":[{"name":"GitHub","link":"https://github.com/luna"}]}` |
-| TXT | `<id>.txt` | Plain list, one `Name — link` per line |
-| CSV | `<id>.csv` | Two columns: `name,link` |
+| **TXT (default)** | `<id>.txt` | Plain list, one `Name — link` per line; only this format is generated unless another is requested |
+| HTML (optional) | `<id>.html` | Minimal dark/neon-green list: target, date, each item as `Name — clickable link`; no summaries, correlations, factors or audit sections; no JS/CDN |
+| JSON (optional) | `<id>.json` | `{"target":"luna","results":[{"name":"GitHub","link":"https://github.com/luna"}]}` |
+| CSV (optional) | `<id>.csv` | Two columns: `name,link` |
+
+Other formats are generated only when explicitly requested:
+
+```bash
+anon report luna                         # only reports/<id>.txt
+anon report luna --format txt            # only reports/<id>.txt
+anon report luna --format html,txt       # HTML + TXT
+anon report luna --format all            # HTML, JSON, TXT and CSV
+```
 
 Only profile, mention, commit and breach findings with a valid `http(s)` link are
 included; duplicate URLs are removed and items are sorted by name. Repository,
@@ -560,10 +570,11 @@ correlação explicável e relatórios HTML/JSON/TXT/CSV.
 - **Ética:** apenas fontes públicas e APIs permitidas. Sem autenticação em
   serviços, enumeração de contas, recuperação de senha, bypass de CAPTCHA,
   evasão ou acesso a credenciais. A HIBP retorna apenas nomes de vazamentos.
-- **Relatórios simples:** `anon report <alvo|id>` gera HTML, JSON, TXT e CSV
-  apenas com uma lista `nome de onde foi encontrado — link`, sem correlações,
-  scores ou auditoria. Os dados completos continuam no SQLite e em
-  `results/<id>.json` (usado por `anon analyze`).
+- **Relatórios simples:** `anon report <alvo|id>` gera **somente TXT** por
+  padrão, com uma lista `nome de onde foi encontrado — link`, sem correlações,
+  scores ou auditoria. Use `--format html,json,csv,all` apenas se quiser outros
+  formatos. Os dados completos continuam no SQLite e em `results/<id>.json`
+  (usado por `anon analyze`).
 - **Idioma:** interface em inglês ou `pt-BR` (`anon config set language pt-BR`).
 - **Documentação:** os documentos em `docs/` detalham arquitetura, fontes,
   confiança, segurança e pesquisa de ferramentas open source.

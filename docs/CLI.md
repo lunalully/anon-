@@ -13,7 +13,7 @@ Global flags (valid before or after subcommands, and after positional arguments)
 | `--config <path>` | Config file (default `$ANON_CONFIG` or `~/.config/anon/config.yaml`) |
 | `--no-color` | Disable ANSI colors (`NO_COLOR` env is also honored) |
 | `-h, --help` | Help for any command |
-| `-v, --version` | Print `anon version 1.0.2` |
+| `-v, --version` | Print `anon version 1.0.3` |
 
 Terminal behavior adapts automatically: non-TTY output has no color/spinner and
 prints plain completion lines; `--json` suppresses all progress output so stdout
@@ -136,10 +136,12 @@ JSON output shape (`--json`):
 Resolves the investigation by exact ID first, then latest DB run whose query
 matches (case-insensitive) and writes a **simple list of where each finding was
 found and its link** — no summaries, correlations, factors or module audit.
+By default only the **TXT** report is generated (`anon report <alvo|id>`); use
+`--format` to request other formats or `--format all` for all four.
 
 | Flag | Default | Description |
 |---|---|---|
-| `--format <list>` | `all` | `html,json,txt,csv` (any comma subset; `text` accepted as `txt`) |
+| `--format <list>` | `txt` | `html,json,txt,csv` (any comma subset; `text` accepted as `txt`; `all` for every format). Default generates only the simple TXT list |
 | `--out <dir>` | `reports_dir` config | Output directory (`~` expanded) |
 | `--json` | false | Print generated file paths as JSON (this flag does not change report contents) |
 
@@ -254,7 +256,7 @@ ANON > DIGITAL INTELLIGENCE
 ```
 
 - Numbers open short guided prompts. `[1]`, `[2]`, `[3]`, `[5]` ask optional deep
-  mode (`y/yes/s/sim`); `[7]` defaults to `./results`; `[8]` writes all formats.
+  mode (`y/yes/s/sim`); `[7]` defaults to `./results`; `[8]` writes only the simple TXT report.
 - Any other line is parsed like a shell command (single/double quotes and
   backslash escapes supported) and executed through a fresh CLI command tree:
   `user luna --deep`, `person "Luna Example"`, `email a@b.com`,
