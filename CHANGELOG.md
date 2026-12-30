@@ -4,6 +4,28 @@ All notable changes to ANON are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] — 2026-12-30
+
+### Changed
+
+- **Reports simplified:** `anon report` now generates a clean list containing only
+  where each finding was found and its link, in every format:
+  - HTML: minimal dark/green page with target, date and clickable
+    `Name — link` entries (no summary cards, correlations, factor breakdown or
+    module audit);
+  - TXT: one `Name — link` line per finding;
+  - CSV: two columns `name,link`;
+  - JSON: `{"target":"...","results":[{"name":"...","link":"..."}]}`.
+- Simple reports include only profile, mention, commit and breach findings with a
+  valid `http(s)` URL; duplicate links are removed and items are sorted by name.
+  Repository/organization/activity and DNS rows are omitted from the simple list.
+- The complete evidence/correlation model remains available in SQLite,
+  `results/<id>.json` (portable export for `anon analyze`) and investigation
+  `--json` output.
+- Updated tests, docs, smoke script and User-Agent to 1.0.1.
+
+[1.0.1]: https://github.com/lunalully/anon-/releases/tag/v1.0.1
+
 ## [1.0.0] — 2026-12-30
 
 ### Added

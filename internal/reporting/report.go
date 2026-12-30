@@ -1,6 +1,7 @@
-// Package reporting renders ANON investigations as self-contained HTML,
-// portable JSON, plain text and CSV. Reports never include API keys or HTTP
-// request headers.
+// Package reporting renders simple, list-style reports (HTML, JSON, TXT, CSV)
+// containing only where each finding was found and its link. The complete
+// portable investigation export is written separately by ExportJSON for
+// `anon analyze` and programmatic use.
 package reporting
 
 import (
@@ -9,11 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/lunalully/anon-/pkg/helpers"
 	"github.com/lunalully/anon-/pkg/models"
@@ -21,6 +22,8 @@ import (
 
 // Formats lists every supported report format.
 var Formats = []string{"html", "json", "txt", "csv"}
+
+var errNilInvestigation = errors.New("reporting: nil investigation")
 
 // ParseFormats parses "html,json", "all" or an empty string (all formats).
 func ParseFormats(raw string) ([]string, error) {
@@ -30,7 +33,6 @@ func ParseFormats(raw string) ([]string, error) {
 	}
 	allowed := map[string]bool{"html": true, "json": true, "txt": true, "csv": true}
 	seen := map[string]bool{}
-	var out []string
 	for _, part := range strings.Split(raw, ",") {
 		part = strings.TrimSpace(part)
 		if part == "text" {
@@ -42,22 +44,113 @@ func ParseFormats(raw string) ([]string, error) {
 		if !allowed[part] {
 			return nil, fmt.Errorf("unknown report format %q (supported: html, json, txt, csv)", part)
 		}
-		if !seen[part] {
-			seen[part] = true
-			out = append(out, part)
-		}
+		seen[part] = true
 	}
-	if len(out) == 0 {
+	if len(seen) == 0 {
 		return nil, errors.New("no report formats selected")
 	}
-	// Keep canonical order.
-	ordered := make([]string, 0, len(out))
+	ordered := make([]string, 0, len(seen))
 	for _, f := range Formats {
 		if seen[f] {
 			ordered = append(ordered, f)
 		}
 	}
 	return ordered, nil
+}
+
+// SimpleFinding is one line in a report: where the target was found and the
+// original public link.
+type SimpleFinding struct {
+	Name string `json:"name"`
+	Link string `json:"link"`
+}
+
+// SimpleReport is the JSON report shape.
+type SimpleReport struct {
+	Target  string          `json:"target"`
+	Results []SimpleFinding `json:"results"`
+}
+
+// SimpleFindings extracts a clean, deduplicated list of "where found + link"
+// entries from an investigation. It keeps profile, mention, commit and breach
+// findings that have a valid http(s) link. Repository/activity/organization
+// entries and DNS rows (which have no profile link) are intentionally omitted;
+// the full data remains available in the portable results export.
+func SimpleFindings(inv *models.Investigation) []SimpleFinding {
+	out := make([]SimpleFinding, 0)
+	if inv == nil {
+		return out
+	}
+	seenLinks := map[string]struct{}{}
+	for _, e := range inv.Evidence {
+		if !simpleReportKind(e.Kind) {
+			continue
+		}
+		raw := strings.TrimSpace(e.URL)
+		if raw == "" {
+			raw = strings.TrimSpace(e.Attributes.ProfileURL)
+		}
+		abs, ok := helpers.AbsoluteHTTPURL(raw)
+		if !ok {
+			continue
+		}
+		key := simpleLinkKey(abs)
+		if _, dup := seenLinks[key]; dup {
+			continue
+		}
+		seenLinks[key] = struct{}{}
+		out = append(out, SimpleFinding{Name: simpleFindingName(e), Link: abs})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		ni, nj := strings.ToLower(out[i].Name), strings.ToLower(out[j].Name)
+		if ni != nj {
+			return ni < nj
+		}
+		return out[i].Link < out[j].Link
+	})
+	return out
+}
+
+func simpleReportKind(kind string) bool {
+	switch kind {
+	case "profile", "profile_candidate", "mention", "commit", "breach":
+		return true
+	}
+	return false
+}
+
+func simpleFindingName(e models.Evidence) string {
+	label := strings.TrimSpace(e.Label)
+	if label == "" {
+		label = strings.TrimSpace(e.Source)
+	}
+	if label == "" {
+		label = "source"
+	}
+	value := helpers.Truncate(strings.TrimSpace(e.Value), 110)
+	switch e.Kind {
+	case "profile", "profile_candidate":
+		return label
+	default:
+		if value != "" && !strings.EqualFold(value, label) {
+			return label + ": " + value
+		}
+		return label
+	}
+}
+
+func simpleLinkKey(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return strings.ToLower(strings.TrimRight(raw, "/"))
+	}
+	u.Fragment = ""
+	u.Host = strings.ToLower(u.Host)
+	u.Path = strings.TrimRight(u.Path, "/")
+	if u.Path == "" {
+		u.Path = "/"
+	}
+	return u.String()
 }
 
 func reportBaseName(inv *models.Investigation) string {
@@ -93,13 +186,14 @@ func writeAtomic(path string, data []byte, perm os.FileMode) error {
 	return os.Rename(name, path)
 }
 
-// ExportJSON writes the portable investigation JSON to dir/<id>.json and
-// returns the path. This is the file consumed by "anon analyze <dir>".
+// ExportJSON writes the complete portable investigation JSON to dir/<id>.json
+// and returns the path. This is the file consumed by "anon analyze <dir>" and
+// intentionally contains the full evidence/correlation model.
 func ExportJSON(dir string, inv *models.Investigation) (string, error) {
 	if inv == nil {
 		return "", errors.New("nil investigation")
 	}
-	data, err := RenderJSON(inv)
+	data, err := RenderPortableJSON(inv)
 	if err != nil {
 		return "", err
 	}
@@ -110,7 +204,7 @@ func ExportJSON(dir string, inv *models.Investigation) (string, error) {
 	return path, nil
 }
 
-// WriteReportFiles renders the requested formats into dir.
+// WriteReportFiles renders the requested simple report formats into dir.
 func WriteReportFiles(inv *models.Investigation, dir string, formats []string) ([]string, error) {
 	if inv == nil {
 		return nil, errors.New("nil investigation")
@@ -143,7 +237,81 @@ func WriteReportFiles(inv *models.Investigation, dir string, formats []string) (
 	return paths, nil
 }
 
-// LoadInvestigationFile reads a portable investigation JSON export.
+// RenderPortableJSON returns the complete portable investigation export
+// (schema_version 1.x) used for storage interchange and analysis.
+func RenderPortableJSON(inv *models.Investigation) ([]byte, error) {
+	b, err := json.MarshalIndent(inv, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
+// RenderJSON returns the simple report JSON:
+//
+//	{"target": "...", "results": [{"name": "...", "link": "https://..."}]}
+func RenderJSON(inv *models.Investigation) ([]byte, error) {
+	if inv == nil {
+		return nil, errNilInvestigation
+	}
+	report := SimpleReport{Target: inv.Query, Results: SimpleFindings(inv)}
+	b, err := json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
+// RenderText returns a plain-text list: one finding per line as "Name — link".
+func RenderText(inv *models.Investigation) []byte {
+	var b strings.Builder
+	if inv == nil {
+		return nil
+	}
+	b.WriteString("ANON // " + inv.Query + "\n")
+	if date := reportDate(inv); date != "" {
+		b.WriteString(date + "\n")
+	}
+	b.WriteString("\n")
+	findings := SimpleFindings(inv)
+	if len(findings) == 0 {
+		b.WriteString("Nenhum resultado com link.\n")
+		return []byte(b.String())
+	}
+	for _, f := range findings {
+		b.WriteString(f.Name + " — " + f.Link + "\n")
+	}
+	return []byte(b.String())
+}
+
+// RenderCSV returns a two-column CSV with header "name,link".
+func RenderCSV(inv *models.Investigation) ([]byte, error) {
+	if inv == nil {
+		return nil, errors.New("nil investigation")
+	}
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	if err := w.Write([]string{"name", "link"}); err != nil {
+		return nil, err
+	}
+	for _, f := range SimpleFindings(inv) {
+		if err := w.Write([]string{f.Name, f.Link}); err != nil {
+			return nil, err
+		}
+	}
+	w.Flush()
+	return buf.Bytes(), w.Error()
+}
+
+func reportDate(inv *models.Investigation) string {
+	if inv == nil || inv.CompletedAt.IsZero() {
+		return ""
+	}
+	return inv.CompletedAt.UTC().Format("2006-01-02 15:04 UTC")
+}
+
+// LoadInvestigationFile reads a portable investigation JSON export produced by
+// ExportJSON (not a simple report JSON file).
 func LoadInvestigationFile(path string) (*models.Investigation, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -169,258 +337,4 @@ func LoadInvestigationFile(path string) (*models.Investigation, error) {
 		inv.Relationships = []models.Relationship{}
 	}
 	return &inv, nil
-}
-
-// RenderJSON returns the indented portable JSON export.
-func RenderJSON(inv *models.Investigation) ([]byte, error) {
-	b, err := json.MarshalIndent(inv, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	return append(b, '\n'), nil
-}
-
-// RenderText returns a structured plain-text report.
-func RenderText(inv *models.Investigation) []byte {
-	var b strings.Builder
-	line := strings.Repeat("=", 78)
-	b.WriteString(line + "\n")
-	b.WriteString("  ANON // INTELLIGENCE REPORT\n")
-	b.WriteString(line + "\n")
-	fmt.Fprintf(&b, "Target        : %s\n", inv.Query)
-	fmt.Fprintf(&b, "Investigation : %s\n", inv.ID)
-	fmt.Fprintf(&b, "Kind          : %s\n", inv.Kind)
-	fmt.Fprintf(&b, "Started (UTC) : %s\n", inv.StartedAt.UTC().Format(time.RFC3339))
-	fmt.Fprintf(&b, "Duration      : %s\n", helpers.HumanDuration(time.Duration(inv.DurationMS)*time.Millisecond))
-	fmt.Fprintf(&b, "ANON version  : %s\n", inv.ANONVersion)
-	b.WriteString(line + "\n")
-	fmt.Fprintf(&b, "Evidence: %d | Unique profiles: %d | Sources checked: %d | Modules: %d\n",
-		inv.Summary.Evidence, inv.Summary.UniqueProfiles, inv.Summary.SourcesChecked, inv.Summary.ModulesRun)
-	fmt.Fprintf(&b, "Relationships: %d (verified: %d, potential: %d, unverified: %d)\n",
-		inv.Summary.Relationships, inv.Summary.Verified, inv.Summary.Potential, inv.Summary.Unverified)
-	b.WriteString("\nASSESSMENT\n")
-	b.WriteString("  Correlations are evidence-weighted possibilities, not proof of identity.\n")
-	b.WriteString("  VERIFIED means a direct public cross-reference exists between artifacts;\n")
-	b.WriteString("  it does not prove that one person controls all accounts.\n")
-
-	b.WriteString("\n" + line + "\n  EVIDENCE\n" + line + "\n")
-	if len(inv.Evidence) == 0 {
-		b.WriteString("  No evidence was collected.\n")
-	}
-	groups := groupEvidenceByModule(inv.Evidence)
-	for _, g := range groups {
-		fmt.Fprintf(&b, "\n[%s] %d item(s)\n", strings.ToUpper(g.Module), len(g.Items))
-		for _, e := range g.Items {
-			fmt.Fprintf(&b, "  [%s] %s — %s\n", e.Confidence, e.Label, helpers.Truncate(e.Value, 100))
-			if e.URL != "" {
-				fmt.Fprintf(&b, "      URL: %s\n", e.URL)
-			}
-			if e.HTTPStatus > 0 {
-				fmt.Fprintf(&b, "      HTTP %d | source: %s | kind: %s\n", e.HTTPStatus, e.Source, e.Kind)
-			} else {
-				fmt.Fprintf(&b, "      source: %s | kind: %s\n", e.Source, e.Kind)
-			}
-			if e.Snippet != "" {
-				fmt.Fprintf(&b, "      Snippet: %s\n", helpers.Truncate(e.Snippet, 220))
-			}
-			for _, r := range e.Reasons {
-				fmt.Fprintf(&b, "      Why: %s\n", r)
-			}
-			if e.Notes != "" {
-				fmt.Fprintf(&b, "      Note: %s\n", e.Notes)
-			}
-		}
-	}
-
-	b.WriteString("\n" + line + "\n  IDENTITY CORRELATION\n" + line + "\n")
-	if len(inv.Relationships) == 0 {
-		b.WriteString("  No scored relationships met the reporting threshold.\n")
-	}
-	for i, r := range inv.Relationships {
-		fmt.Fprintf(&b, "\n%d. [%s] %s (%d/100, %s)\n", i+1, r.Status, r.Kind, r.Score, r.Confidence)
-		fmt.Fprintf(&b, "   %s -> %s\n", entityText(r.From), entityText(r.To))
-		b.WriteString("   Factors:\n")
-		for _, f := range r.Factors {
-			fmt.Fprintf(&b, "     %+d  %s (%s)\n", f.Weight, f.Description, f.Code)
-		}
-		if len(r.EvidenceIDs) > 0 {
-			fmt.Fprintf(&b, "   Evidence: %s\n", strings.Join(r.EvidenceIDs, ", "))
-		}
-		if len(r.Limitations) > 0 {
-			b.WriteString("   Limitations:\n")
-			for _, l := range r.Limitations {
-				fmt.Fprintf(&b, "     - %s\n", l)
-			}
-		}
-	}
-
-	b.WriteString("\n" + line + "\n  MODULE EXECUTION\n" + line + "\n")
-	for _, m := range inv.ModuleRuns {
-		fmt.Fprintf(&b, "  %-22s %-10s results=%-4d sources=%-4d %s\n", m.Module+" @ "+m.Target.Value, m.Status, m.Results, m.SourcesChecked, helpers.HumanDuration(time.Duration(m.DurationMS)*time.Millisecond))
-		for _, n := range m.Notes {
-			fmt.Fprintf(&b, "      note: %s\n", n)
-		}
-		for _, er := range m.Errors {
-			fmt.Fprintf(&b, "      error: %s\n", er)
-		}
-	}
-	if len(inv.Errors) > 0 {
-		b.WriteString("\nRUN ERRORS\n")
-		for _, e := range inv.Errors {
-			fmt.Fprintf(&b, "  - %s\n", e)
-		}
-	}
-	b.WriteString("\n" + line + "\n")
-	b.WriteString("  Public-source OSINT only. Respect applicable law, platform terms and privacy.\n")
-	fmt.Fprintf(&b, "  Generated by ANON %s at %s\n", inv.ANONVersion, time.Now().UTC().Format(time.RFC3339))
-	b.WriteString(line + "\n")
-	return []byte(b.String())
-}
-
-// RenderCSV returns a unified CSV with evidence and relationship records.
-func RenderCSV(inv *models.Investigation) ([]byte, error) {
-	var buf bytes.Buffer
-	w := csv.NewWriter(&buf)
-	header := []string{"record_type", "id", "module", "source", "kind", "label", "value", "url", "confidence", "score", "status", "collected_at", "http_status", "details"}
-	if err := w.Write(header); err != nil {
-		return nil, err
-	}
-	for _, e := range inv.Evidence {
-		details := strings.Join(e.Reasons, " | ")
-		if e.Snippet != "" {
-			details = strings.TrimSpace(details + " | " + helpers.Truncate(e.Snippet, 200))
-		}
-		if e.Notes != "" {
-			details = strings.TrimSpace(details + " | note: " + e.Notes)
-		}
-		row := []string{
-			"evidence", e.ID, e.Module, e.Source, e.Kind, e.Label, e.Value, e.URL,
-			string(e.Confidence), "", "", e.CollectedAt.UTC().Format(time.RFC3339),
-			fmt.Sprintf("%d", e.HTTPStatus), details,
-		}
-		if e.HTTPStatus == 0 {
-			row[12] = ""
-		}
-		if err := w.Write(row); err != nil {
-			return nil, err
-		}
-	}
-	for _, r := range inv.Relationships {
-		var factors []string
-		for _, f := range r.Factors {
-			factors = append(factors, fmt.Sprintf("%s(%+d)", f.Code, f.Weight))
-		}
-		details := "factors: " + strings.Join(factors, ", ")
-		if len(r.Limitations) > 0 {
-			details += " | limitations: " + strings.Join(r.Limitations, " | ")
-		}
-		row := []string{
-			"relationship", r.ID, "", r.From.Type, r.Kind, r.From.Label + " -> " + r.To.Label,
-			r.From.Value + " -> " + r.To.Value, "", string(r.Confidence), fmt.Sprintf("%d", r.Score),
-			string(r.Status), "", "", details,
-		}
-		if err := w.Write(row); err != nil {
-			return nil, err
-		}
-	}
-	w.Flush()
-	return buf.Bytes(), w.Error()
-}
-
-type evidenceGroup struct {
-	Module string
-	Items  []models.Evidence
-}
-
-func groupEvidenceByModule(ev []models.Evidence) []evidenceGroup {
-	order := []string{"username", "github", "social", "person", "web", "email"}
-	by := map[string][]models.Evidence{}
-	var extra []string
-	for _, e := range ev {
-		if _, ok := by[e.Module]; !ok {
-			found := false
-			for _, m := range order {
-				if m == e.Module {
-					found = true
-					break
-				}
-			}
-			if !found {
-				extra = append(extra, e.Module)
-			}
-		}
-		by[e.Module] = append(by[e.Module], e)
-	}
-	sort.Strings(extra)
-	order = append(order, extra...)
-	out := make([]evidenceGroup, 0, len(by))
-	for _, m := range order {
-		items := by[m]
-		if len(items) == 0 {
-			continue
-		}
-		sort.SliceStable(items, func(i, j int) bool {
-			if items[i].Source != items[j].Source {
-				return items[i].Source < items[j].Source
-			}
-			if items[i].Label != items[j].Label {
-				return items[i].Label < items[j].Label
-			}
-			return items[i].URL < items[j].URL
-		})
-		out = append(out, evidenceGroup{Module: m, Items: items})
-	}
-	return out
-}
-
-// moduleDisplayName maps module IDs to display names for reports.
-func moduleDisplayName(id string) string {
-	switch id {
-	case "username":
-		return "Username Intelligence"
-	case "github":
-		return "GitHub Intelligence"
-	case "social":
-		return "Social Intelligence"
-	case "person":
-		return "Person Intelligence"
-	case "web":
-		return "Web & Digital Footprint"
-	case "email":
-		return "Email Intelligence"
-	case "correlation":
-		return "Correlation Engine"
-	default:
-		return id
-	}
-}
-
-func entityText(e models.Entity) string {
-	label := e.Label
-	if label == "" {
-		label = e.Value
-	}
-	return fmt.Sprintf("%s [%s]", label, e.Type)
-}
-
-func statusClass(s models.RelationshipStatus) string {
-	switch s {
-	case models.RelationVerified:
-		return "verified"
-	case models.RelationPotential:
-		return "potential"
-	default:
-		return "unverified"
-	}
-}
-
-func fmtTime(t time.Time) string {
-	if t.IsZero() {
-		return "—"
-	}
-	return t.UTC().Format("2006-01-02 15:04:05 UTC")
-}
-
-func fmtDuration(ms int64) string {
-	return helpers.HumanDuration(time.Duration(ms) * time.Millisecond)
 }

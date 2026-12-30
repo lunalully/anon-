@@ -38,7 +38,7 @@ internal/normalizer, internal/fingerprint, internal/parser, pkg/models, pkg/help
 | `internal/modules/*` | One package per module; each owns its source-specific parsing and evidence construction. |
 | `internal/analyzer` | Post-collection deterministic helpers shared by engine, CLI and reports. |
 | `internal/database` | SQLite schema/migrations, investigation persistence, cache store. |
-| `internal/reporting` | Portable export loading and four renderers. |
+| `internal/reporting` | Simple HTML/JSON/TXT/CSV list renderers plus portable export/loading. |
 | `internal/cli` | Cobra command tree, lazy app initialization, interactive session, output rendering, update check. |
 | `internal/terminal` | Green truecolor palette, custom ASCII banner, tables with width handling, spinner/progress `Live`, i18n helper (`en`/`pt-BR`). |
 | `pkg/models` | Shared JSON/YAML-facing data contracts. |
@@ -116,8 +116,9 @@ type SiteCatalog interface { KnowsSite(name string) bool } // optional, planner 
 4. **Persist & present** (CLI):
    - Save to SQLite and export `results/<id>.json` with a fresh background context
      so partial runs survive cancellation.
-   - Human mode renders overview, evidence table (capped, full data in reports),
-     correlation list and notes; `--json` prints only the investigation JSON.
+   - Human mode renders overview, evidence table (capped), correlation list and
+     notes; `--json` prints only the full investigation JSON. Simple list reports
+     are generated on demand by `anon report`.
 
 ### Progress events
 
@@ -216,11 +217,20 @@ are omitted. See [`CONFIDENCE.md`](CONFIDENCE.md).
 
 ## 8. Reporting and analysis
 
-- `reporting.WriteReportFiles` renders HTML/JSON/TXT/CSV from an investigation.
-  HTML uses `html/template` autoescaping and a whitelist `safeURL` for hrefs.
-  Writes are atomic (temp file + rename) with `0600` file mode and `0700`
-  directory creation. JSON exports use the same atomic writer.
-- `reporting.LoadInvestigationFile` validates ID and schema prefix `1.`.
+- `reporting.SimpleFindings` extracts the clean list consumed by every report
+  format: profile/profile_candidate/mention/commit/breach evidence with a valid
+  `http(s)` URL, deduplicated by canonical link and sorted by name. Evidence
+  names are `Label` for profiles and `Label: Value` for mentions/commits/breaches.
+  Repository, organization, activity and DNS rows are excluded (secondary data or
+  no link); the complete model stays in SQLite and the portable results export.
+- `reporting.WriteReportFiles` renders four **simple** formats: self-contained
+  HTML, JSON (`{"target","results":[{"name","link"}]}`), plain TXT
+  (`Name — link` lines) and CSV (`name,link`). HTML uses `html/template`
+  autoescaping and a whitelist `safeURL` for hrefs. Writes are atomic (temp file +
+  rename) with `0600` file mode and `0700` directory creation.
+- `reporting.ExportJSON` writes the complete portable investigation
+  (`RenderPortableJSON`) to `results/<id>.json`; this is the format consumed by
+  `anon analyze` and `LoadInvestigationFile` (validates ID and schema prefix `1.`).
 - `analyze` loads exports (file/dir) or DB runs (ID/target, including previous run
   in DB), annotates and re-correlates in memory, groups by base target kind +
   query, diffs the two latest runs per group and prints/produces JSON. It is

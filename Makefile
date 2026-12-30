@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-VERSION ?= 1.0.0
+VERSION ?= 1.0.1
 BIN := bin/anon
 LDFLAGS := -s -w -X main.version=$(VERSION)
 

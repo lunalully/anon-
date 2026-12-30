@@ -22,11 +22,11 @@ func (a *App) newReportCommand() *cobra.Command {
 	var jsonOut bool
 	cmd := &cobra.Command{
 		Use:   "report <target|investigation-id>",
-		Short: "Generate HTML, JSON, TXT and CSV reports from a stored investigation",
-		Long:  "Resolves an investigation by ID or by exact target query (latest matching run),\nre-runs the correlation model in memory and writes reports to the configured\nreports directory (default ./reports).",
+		Short: "Generate simple name/link list reports from a stored investigation",
+		Long:  "Resolves an investigation by ID or by exact target query (latest matching run)\nand writes simple list reports (where each finding was found + its link) to the\nconfigured reports directory (default ./reports). HTML, JSON, TXT and CSV share\nthe same clean name/link list.",
 		Example: `  anon report luna
   anon report luna --format html,json
-  anon report inv_20261230T120000_ab12cd34ef --format csv --out ./exports`,
+  anon report inv_20261230t120000_ab12cd34ef --format csv --out ./exports`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.runReport(args[0], format, outDir, jsonOut)
@@ -90,8 +90,6 @@ func (a *App) runReport(ref, format, outDir string, jsonOut bool) error {
 	if err != nil {
 		return err
 	}
-	// Recompute correlations in memory so reports reflect the current engine.
-	a.refreshInvestigation(inv)
 	dir := strings.TrimSpace(outDir)
 	if dir == "" {
 		dir = a.cfg.ReportsDir
@@ -118,6 +116,6 @@ func (a *App) runReport(ref, format, outDir string, jsonOut bool) error {
 		ext := strings.TrimPrefix(strings.ToUpper(filepath.Ext(p)), ".")
 		ui.Success(ext, "%s", p)
 	}
-	ui.Info(ui.T("Tip", "Dica"), "%s", ui.T("open the HTML report in a browser for the full evidence and factor breakdown", "abra o relatório HTML no navegador para ver todas as evidências e fatores"))
+	ui.Info(ui.T("Tip", "Dica"), "%s", ui.T("the HTML report is a simple clickable list of where each finding was found; full evidence stays in results/<id>.json", "o relatório HTML é uma lista simples e clicável de onde cada achado foi encontrado; as evidências completas ficam em results/<id>.json"))
 	return nil
 }

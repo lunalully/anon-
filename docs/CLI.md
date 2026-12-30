@@ -13,7 +13,7 @@ Global flags (valid before or after subcommands, and after positional arguments)
 | `--config <path>` | Config file (default `$ANON_CONFIG` or `~/.config/anon/config.yaml`) |
 | `--no-color` | Disable ANSI colors (`NO_COLOR` env is also honored) |
 | `-h, --help` | Help for any command |
-| `-v, --version` | Print `anon version 1.0.0` |
+| `-v, --version` | Print `anon version 1.0.1` |
 
 Terminal behavior adapts automatically: non-TTY output has no color/spinner and
 prints plain completion lines; `--json` suppresses all progress output so stdout
@@ -134,17 +134,49 @@ JSON output shape (`--json`):
 ### `anon report <target|investigation-id> [flags]`
 
 Resolves the investigation by exact ID first, then latest DB run whose query
-matches (case-insensitive). Correlations are recomputed in memory before
-rendering.
+matches (case-insensitive) and writes a **simple list of where each finding was
+found and its link** — no summaries, correlations, factors or module audit.
 
 | Flag | Default | Description |
 |---|---|---|
 | `--format <list>` | `all` | `html,json,txt,csv` (any comma subset; `text` accepted as `txt`) |
 | `--out <dir>` | `reports_dir` config | Output directory (`~` expanded) |
-| `--json` | false | Print generated paths as JSON |
+| `--json` | false | Print generated file paths as JSON (this flag does not change report contents) |
+
+Report contents by format:
+
+```text
+# TXT (stdout of the file)
+ANON // luna
+2026-12-30 20:29 UTC
+
+GitHub — https://github.com/luna
+Reddit — https://www.reddit.com/user/luna
+Wikipedia article: Luna (singer) — https://en.wikipedia.org/wiki/Luna_(singer)
+```
+
+```json
+// <id>.json (simple report JSON)
+{
+  "target": "luna",
+  "results": [
+    {"name": "GitHub", "link": "https://github.com/luna"}
+  ]
+}
+```
+
+- HTML: minimal dark/neon-green page with target, date and clickable links.
+- TXT: one `Name — link` line per finding.
+- CSV: two columns `name,link`.
+- Only `profile`, `profile_candidate`, `mention`, `commit` and `breach` evidence
+  with a valid `http(s)` URL is included; repository/organization/activity/DNS
+  rows are omitted. Duplicate URLs are removed and entries are sorted by name.
+- The full evidence/correlation model remains in SQLite, in
+  `results/<id>.json` (full portable export consumed by `anon analyze`) and in
+  investigation `--json` output.
 
 Files are named `<investigation-id>.<ext>`, written atomically (`0600`), directory
-created `0700`. JSON output:
+created `0700`. The `--json` flag output (paths only) is:
 
 ```json
 {"investigation_id":"inv_...","query":"luna","kind":"user","files":["/abs/reports/inv_....html", "..."]}
@@ -239,8 +271,8 @@ evidence, unique profiles, sources checked, correlations), **Evidence** table
 (module/source/value/confidence/URL; capped at 80 rows), **Identity correlation**
 (status, score/100, confidence, kind, edge, contributing factors, limitations;
 capped at 40 highest-priority relationships), notes/run issues, and output paths.
-When capped, a truncation note points to `anon report`; full detail is always in
-SQLite and the exported JSON/reports.
+When capped, a truncation note points to the reports; full detail is always in
+SQLite and the portable `results/<id>.json` export.
 
 ## Automation patterns
 

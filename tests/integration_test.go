@@ -116,7 +116,7 @@ func TestCLIConfigModulesAndHelp(t *testing.T) {
 
 	r := runAnon(t, bin, env, "", "version")
 	mustOK(t, r, "version")
-	if !strings.Contains(r.stdout, "anon 1.0.0") {
+	if !strings.Contains(r.stdout, "anon 1.0.1") {
 		t.Errorf("version output = %q", r.stdout)
 	}
 	r = runAnon(t, bin, env, "", "--help")

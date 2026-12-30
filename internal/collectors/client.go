@@ -24,7 +24,7 @@ import (
 const (
 	// DefaultUserAgent identifies ANON honestly to every source. ANON does not
 	// impersonate browsers or attempt to evade bot protections.
-	DefaultUserAgent = "ANON/1.0.0 (+https://github.com/lunalully/anon-; public-source OSINT)"
+	DefaultUserAgent = "ANON/1.0.1 (+https://github.com/lunalully/anon-; public-source OSINT)"
 	// DefaultTimeout is used when no timeout is configured.
 	DefaultTimeout = 20 * time.Second
 	// DefaultMaxBodyBytes bounds memory use for any single response.

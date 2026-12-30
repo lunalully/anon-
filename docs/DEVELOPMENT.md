@@ -31,7 +31,7 @@ a reproducible-flagged build and the smoke script.
 
 ### Version injection
 
-`cmd/anon/main.go` declares `var version = cli.Version` (`1.0.0`). `Makefile`
+`cmd/anon/main.go` declares `var version = cli.Version` (`1.0.1`). `Makefile`
 injects `-X main.version=$(VERSION)`; override with `make build VERSION=1.0.1`.
 `anon version` and `--version` report the injected value. Keep `CHANGELOG.md`
 and the README/LDFLAGS version aligned on release.
@@ -88,7 +88,7 @@ No changes to `internal/engine/engine.go` are needed for a new collector.
 ## Adding an analyzer or changing correlation
 
 - Implement `core.Analyzer` and register it in the composition root; the engine
-  calls the registered analyzer after evidence annotation. v1.0.0 uses the
+  calls the registered analyzer after evidence annotation. v1.0.x uses the
   correlation engine as the analyzer.
 - Factor changes require updating the constants and `factorTable` in
   `internal/modules/correlation/engine.go`, `TestPublishedFactorWeights`,
@@ -119,11 +119,17 @@ after reading so piped transcripts remain readable.
 
 ## Reporting changes
 
-- HTML uses `html/template` autoescaping and `reportFuncs.safeURL`; never switch
-  to raw string concatenation for evidence content.
+- Reports are intentionally a **simple list**: `SimpleFindings` produces
+  `{name, link}` entries (filtered, deduplicated, sorted) and all four report
+  formats render only that list. Do not add summaries, correlations, factors or
+  audit sections to `RenderHTML`/`RenderText`/`RenderCSV`/`RenderJSON`.
+- HTML uses `html/template` autoescaping and `simpleHTMLFuncs.safeURL`; never
+  switch to raw string concatenation for report content.
 - Keep HTML self-contained (no external fonts/scripts/CDNs/JS).
-- CSV has 14 columns; keep evidence and relationship rows consistent. Update
-  tests and docs if columns change.
+- JSON report shape: `{"target": "...", "results": [{"name": "...", "link": "..."}]}`.
+- CSV has exactly two columns: `name,link`.
+- The full portable investigation (`RenderPortableJSON` / `ExportJSON`) is
+  separate and must stay compatible with `LoadInvestigationFile` and `analyze`.
 - Reports/exports must be atomic, `0600`, directories `0700`.
 
 ## Database migrations
@@ -143,11 +149,11 @@ newer than the binary supports. The v1 evidence table uses composite primary key
 4. Optionally cross-build binaries, e.g.
    `GOOS=linux GOARCH=amd64 make build`, `GOOS=darwin GOARCH=arm64 ...`,
    `GOOS=windows GOARCH=amd64 ...`; checksums.
-5. Tag (`v1.0.0`), push, create a GitHub Release with assets. `anon update`
+5. Tag (`v1.0.x`), push, create a GitHub Release with assets. `anon update`
    reads `/releases/latest`; private repositories require a token for the check.
 6. Verify clean checkout build and `scripts/smoke_test.sh`.
 
-## Out of scope for v1.0.0
+## Out of scope for v1.0.x
 
 Explicitly not implemented (do not present as functional):
 
