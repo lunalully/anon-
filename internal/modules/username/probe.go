@@ -35,6 +35,31 @@ func newOutcome(status, source, note string) probeOutcome {
 	}
 }
 
+// isAuthwallURL reports whether a final URL is a login/authwall/checkpoint
+// interstitial rather than a public profile. Such redirects must never be
+// counted as profile evidence.
+func isAuthwallURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return false
+	}
+	p := strings.ToLower(u.Path)
+	trimmed := strings.TrimSuffix(p, "/")
+	host := strings.ToLower(u.Hostname())
+	if strings.HasPrefix(host, "authwall.") || strings.Contains(host, "checkpoint.") {
+		return true
+	}
+	if trimmed == "/login" || trimmed == "/signin" || trimmed == "/sign-in" {
+		return true
+	}
+	for _, marker := range []string{"/authwall", "/checkpoint/", "/uas/login", "/login/", "/signin", "/sign-in"} {
+		if strings.Contains(p, marker) {
+			return true
+		}
+	}
+	return false
+}
+
 func hasInt(list []int, n int) bool {
 	for _, v := range list {
 		if v == n {
@@ -205,11 +230,22 @@ func (m *Module) probeSite(ctx context.Context, username, origin string, site Si
 		out.Source.Note = reason
 		return out
 	}
+	if isAuthwallURL(resp.FinalURL) && resp.FinalURL != probeURL {
+		out.Status = "blocked"
+		out.Source.Status = "blocked"
+		out.Source.Note = "redirected to an authentication/challenge wall (" + helpers.HostFromURL(resp.FinalURL) + ")"
+		return out
+	}
 	switch {
 	case status == http.StatusTooManyRequests:
 		out.Status = "rate_limited"
 		out.Source.Status = "rate_limited"
 		out.Source.Note = "HTTP 429 rate limit"
+		return out
+	case status == 999:
+		out.Status = "blocked"
+		out.Source.Status = "blocked"
+		out.Source.Note = "HTTP 999 (automated-access refusal, e.g. LinkedIn authwall)"
 		return out
 	case status == http.StatusUnauthorized || status == http.StatusForbidden || status == http.StatusProxyAuthRequired:
 		out.Status = "blocked"

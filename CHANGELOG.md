@@ -4,6 +4,28 @@ All notable changes to ANON are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.6] — 2026-12-30
+
+### Added
+
+- **LinkedIn as a research source.**
+  - `LinkedIn` is now in the curated username set (45 sites; deep mode already
+    included it in the 563-site manifest). Public `/in/` slugs containing
+    hyphens/underscores are supported via a LinkedIn-specific slug pattern.
+  - LinkedIn refusals are classified honestly: HTTP 999, authwall/checkpoint/login
+    redirects and reCAPTCHA browser checks become `blocked` (never evidence, never
+    bypassed).
+  - When no LinkedIn result appears because of a refusal, a clear note explains it
+    and how to enable LinkedIn profile discovery via search.
+  - **Web module LinkedIn discovery:** when Brave, Serper or SearXNG is configured,
+    username/person investigations run `site:linkedin.com/in "<target>"`, keep only
+    normalized LinkedIn `/in/<slug>` URLs, deduplicate them, and record them as
+    LOW-confidence `LinkedIn profile (web search)` mention evidence. DuckDuckGo
+    Instant Answer and HN Algolia are not used for site queries.
+  - No login, browser spoofing, CAPTCHA solving or authwall bypass is performed.
+
+[1.0.6]: https://github.com/lunalully/anon-/releases/tag/v1.0.6
+
 ## [1.0.5] — 2026-12-30
 
 ### Fixed

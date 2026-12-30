@@ -143,7 +143,7 @@ var excludedSites = map[string]string{
 // an operator supplies a custom manifest. The set favors broadly used,
 // long-lived platforms with dedicated public profile URLs.
 var CuratedSites = []string{
-	"Reddit", "Instagram", "Telegram", "TikTok", "Twitch", "Pinterest",
+	"Reddit", "Instagram", "LinkedIn", "Telegram", "TikTok", "Twitch", "Pinterest",
 	"Medium", "SoundCloud", "Spotify", "YouTube", "Twitter",
 	"Kaggle", "BitBucket", "Docker Hub", "Behance", "Dribbble",
 	"DEV Community", "Hashnode", "Substack", "Codeforces", "LeetCode",
@@ -225,7 +225,12 @@ func ParseDataset(raw []byte) (*Dataset, error) {
 			ds.Unsupported++
 			continue
 		}
-		if site.RegexCheck != "" {
+		if strings.EqualFold(name, "LinkedIn") {
+			// Public LinkedIn /in/ slugs commonly contain hyphens/underscores;
+			// the upstream pattern only allows alphanumerics. Normalized
+			// usernames are lowercase and dots are not valid in /in/ slugs.
+			site.regex = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{2,99}$`)
+		} else if site.RegexCheck != "" {
 			if re, err := regexp.Compile(site.RegexCheck); err == nil {
 				site.regex = re
 			}

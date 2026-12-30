@@ -15,6 +15,9 @@ var wafBodyMarkers = []struct {
 	label  string
 }{
 	{"<title>Just a moment...</title>", "Cloudflare challenge"},
+	{"Checking your browser - reCAPTCHA", "reCAPTCHA browser check"},
+	{"<title>LinkedIn Login, Sign in", "LinkedIn login/auth wall"},
+	{"/authwall", "authentication wall redirect"},
 	{"window._cf_chl_opt", "Cloudflare challenge"},
 	{"/cdn-cgi/challenge-platform/", "Cloudflare challenge"},
 	{"<title>Client Challenge</title>", "bot challenge page"},

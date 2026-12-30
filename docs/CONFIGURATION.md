@@ -155,6 +155,17 @@ Repository fetch reads at most the first 100 owned repos from the API.
 Enabling `brave`/`serper` without a key does not fail the run; the provider is
 reported as `skipped` with a configuration note.
 
+**LinkedIn discovery:** direct LinkedIn profile probing (`linkedin.com/in/...`,
+included in the curated username set) is normally refused by LinkedIn with HTTP
+999/authwall/reCAPTCHA and is reported as `blocked`. To surface public LinkedIn
+profile links, configure at least one site-search-capable provider — Brave
+(`sources.web.brave: true` + `api_keys.brave`), Serper
+(`sources.web.serper: true` + `api_keys.serper`) or SearXNG
+(`sources.web.searxng_url`). For username and person targets the web module then
+runs `site:linkedin.com/in "<target>"` and adds LOW-confidence
+`LinkedIn profile (web search)` mention evidence. DuckDuckGo Instant Answer and
+Hacker News Algolia are not used for this site query.
+
 ## UI
 
 | Key | Default | Notes |

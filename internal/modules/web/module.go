@@ -82,7 +82,7 @@ func (m *Module) Info() models.ModuleInfo {
 	return models.ModuleInfo{
 		ID:          "web",
 		Name:        "Web & Digital Footprint",
-		Description: "Collects public web mentions through permitted search APIs and the Hacker News Algolia index. No HTML scraping, CAPTCHA bypass or evasion.",
+		Description: "Collects public web mentions through permitted search APIs and the Hacker News Algolia index, plus LinkedIn profile URL discovery via site-restricted search queries on configured search APIs. No HTML scraping, CAPTCHA bypass or evasion.",
 		Version:     "1.0.0",
 		Sources: []string{
 			"DuckDuckGo Instant Answer API",
@@ -93,6 +93,7 @@ func (m *Module) Info() models.ModuleInfo {
 		},
 		Capabilities: []string{
 			"quoted identifier and name lookup across configured providers",
+			"LinkedIn /in/ profile discovery via site:linkedin.com/in queries on Brave, Serper or SearXNG",
 			"provider-aware error reporting without leaking API keys",
 			"cross-provider URL deduplication",
 			"public mention evidence, never treated as identity confirmation",
@@ -238,12 +239,170 @@ func (m *Module) Collect(ctx context.Context, target models.Target, opts models.
 		}
 		res.Sources = append(res.Sources, run)
 	}
+
+	// LinkedIn profile discovery: LinkedIn refuses unauthenticated automated
+	// profile requests (HTTP 999/authwall). Rather than bypassing that control,
+	// use configured search APIs that support site: queries to surface public
+	// /in/ profile URLs. DuckDuckGo Instant Answer and HN Algolia are excluded.
+	if target.Type == models.TargetUsername || target.Type == models.TargetPerson {
+		var liProviders []providerEntry
+		for _, entry := range m.entries {
+			if entry.missing == "" && supportsSiteSearch(entry.searcher.Name()) {
+				liProviders = append(liProviders, entry)
+			}
+		}
+		if len(liProviders) == 0 {
+			res.Notes = append(res.Notes, "LinkedIn profile discovery via web search requires Brave, Serper or SearXNG (site:linkedin.com/in query); direct LinkedIn probing is often refused with HTTP 999/authwall.")
+		} else {
+			liQuery := "site:linkedin.com/in " + quotedQuery(value)
+			liRun, liEvidence := m.searchLinkedIn(ctx, target, value, liQuery, liProviders, limit, now, seen, &total)
+			res.Sources = append(res.Sources, liRun)
+			res.Evidence = append(res.Evidence, liEvidence...)
+			core.EmitProgress(ctx, models.ProgressEvent{
+				Type: "source", Source: "linkedin", Stage: "linkedin-site-search", Status: liRun.Status,
+				Results: liRun.Results, Sources: 1,
+			})
+			res.Notes = append(res.Notes, liRun.Note)
+		}
+	}
+
 	sort.SliceStable(res.Sources, func(i, j int) bool { return res.Sources[i].Source < res.Sources[j].Source })
 	res.Notes = append(res.Notes, fmt.Sprintf("Queried %d web provider(s) for %s: %d unique public result(s).", len(m.entries), query, len(res.Evidence)))
 	if ctx.Err() != nil {
 		return res, ctx.Err()
 	}
 	return res, nil
+}
+
+// supportsSiteSearch reports whether a search provider honors site: queries
+// with useful web-index results. DDG Instant Answer and HN Algolia do not.
+func supportsSiteSearch(name string) bool {
+	switch strings.ToLower(name) {
+	case "brave", "serper", "searxng":
+		return true
+	}
+	return false
+}
+
+// linkedInProfileURL validates and normalizes a public LinkedIn /in/ profile
+// URL, stripping tracking queries/fragments and extra path segments.
+func linkedInProfileURL(raw string) (string, bool) {
+	abs, ok := helpers.AbsoluteHTTPURL(raw)
+	if !ok {
+		return "", false
+	}
+	u, err := url.Parse(abs)
+	if err != nil {
+		return "", false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host != "linkedin.com" && !strings.HasSuffix(host, ".linkedin.com") {
+		return "", false
+	}
+	if !strings.HasPrefix(strings.ToLower(u.Path), "/in/") {
+		return "", false
+	}
+	slug := strings.TrimPrefix(u.Path, "/in/")
+	slug = strings.Trim(slug, "/")
+	if i := strings.Index(slug, "/"); i >= 0 {
+		slug = slug[:i]
+	}
+	if slug == "" || len(slug) > 120 {
+		return "", false
+	}
+	return "https://www.linkedin.com/in/" + url.PathEscape(slug), true
+}
+
+// searchLinkedIn runs the site-restricted LinkedIn query across eligible
+// providers and returns the LinkedIn source run plus its evidence.
+func (m *Module) searchLinkedIn(ctx context.Context, target models.Target, value, liQuery string, providers []providerEntry, limit int, now time.Time, seen map[string]struct{}, total *int) (models.SourceRun, []models.Evidence) {
+	run := models.SourceRun{Source: "linkedin"}
+	var evidence []models.Evidence
+	liSeen := map[string]struct{}{}
+	var errNotes []string
+	rateLimited := 0
+	queried := make([]string, 0, len(providers))
+	for _, entry := range providers {
+		if ctx.Err() != nil {
+			break
+		}
+		if *total >= 60 {
+			break
+		}
+		name := entry.searcher.Name()
+		queried = append(queried, providerDisplay(name))
+		raw, err := entry.searcher.Search(ctx, liQuery, limit)
+		if err != nil {
+			sr := classifyError(name, err)
+			if sr.Status == "rate_limited" {
+				rateLimited++
+			}
+			errNotes = append(errNotes, name+": "+sr.Note)
+			continue
+		}
+		for _, r := range raw {
+			if run.Results >= limit || *total >= 60 {
+				break
+			}
+			clean, ok := linkedInProfileURL(r.URL)
+			if !ok {
+				continue
+			}
+			key := canonicalURLKey(clean)
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			if _, dup := liSeen[key]; dup {
+				continue
+			}
+			title := strings.TrimSpace(r.Title)
+			if title == "" {
+				title = "LinkedIn profile"
+			}
+			seen[key] = struct{}{}
+			liSeen[key] = struct{}{}
+			ev := models.Evidence{
+				Module: "web", Source: "linkedin", Kind: "mention", Label: "LinkedIn profile (web search)",
+				Value: helpers.Truncate(title, 160), URL: clean,
+				CollectedAt: now, Snippet: helpers.Truncate(r.Snippet, 400),
+				Confidence: models.ConfidenceLow,
+				Reasons:    []string{fmt.Sprintf("%s returned this LinkedIn /in/ URL for the site-restricted query %s", providerDisplay(name), liQuery)},
+				Notes:      "LinkedIn refuses direct automated profile checks (HTTP 999/authwall). This public profile URL was surfaced by a configured search API; review it manually. A LinkedIn profile is not identity confirmation.",
+				Attributes: models.EvidenceAttributes{
+					Query: value, QueryOrigin: target.Origin, Domain: "linkedin.com",
+					Website: clean, DisplayName: helpers.Truncate(title, 160), Verification: "search",
+				},
+				Metadata: map[string]string{
+					"provider": name, "query": liQuery, "discovery": "linkedin_site_search",
+				},
+			}
+			evidence = append(evidence, ev)
+			run.Results++
+			*total++
+		}
+	}
+	switch {
+	case run.Results > 0:
+		run.Status = "ok"
+		run.Note = fmt.Sprintf("%d LinkedIn profile URL(s) via site:linkedin.com/in search (%s)", run.Results, strings.Join(queried, ", "))
+		if len(errNotes) > 0 {
+			run.Note += "; provider errors: " + strings.Join(errNotes, "; ")
+		}
+	case len(errNotes) == len(queried) && len(errNotes) > 0:
+		if rateLimited == len(errNotes) {
+			run.Status = "rate_limited"
+		} else {
+			run.Status = "error"
+		}
+		run.Note = "LinkedIn site search failed: " + strings.Join(errNotes, "; ")
+	default:
+		run.Status = "empty"
+		run.Note = "no LinkedIn /in/ profile URLs returned by configured search APIs"
+		if len(errNotes) > 0 {
+			run.Note += "; provider errors: " + strings.Join(errNotes, "; ")
+		}
+	}
+	return run, evidence
 }
 
 func canonicalURLKey(raw string) string {

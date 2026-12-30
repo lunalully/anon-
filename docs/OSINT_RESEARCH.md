@@ -27,7 +27,7 @@ automation, account-enumeration endpoints or scraped search pages are invoked.
 - ANON needs structured evidence (HTTP status, rule used, negative-control result,
   WAF/block classification, confidence, reasons) rather than CLI text parsing.
 - Sherlock's browser User-Agent headers and cookie entries are not reused; ANON
-  identifies itself honestly as `ANON/1.0.5`.
+  identifies itself honestly as `ANON/1.0.6`.
 - Rule-based "found" results are prone to soft-404/login-wall false positives.
   ANON adds a **negative control**: a random pattern-compatible nonexistent handle
   is probed with the same rule; if it also matches, the finding is discarded. If
@@ -90,6 +90,20 @@ Integrated providers:
 - **Hacker News Firebase API**, **GitLab API v4**, **Keybase lookup API** — public
   structured profile lookups by exact username.
 - **GitHub REST API** — official; optional token increases quotas.
+
+## LinkedIn
+
+LinkedIn appears in the embedded Sherlock manifest (`https://linkedin.com/in/{}`,
+status rule) and is part of ANON's 45-site curated username set. The upstream
+regex was overridden to accept hyphens/underscores commonly present in public
+`/in/` slugs. At review time LinkedIn refused unauthenticated automated profile
+requests with HTTP 999, an authwall/login redirect or an HTTP 200
+`Checking your browser - reCAPTCHA` page. ANON classifies those as `blocked` and
+never logs in, spoofs a browser, solves the challenge or bypasses the authwall.
+Public LinkedIn profile links can instead be discovered through permitted search
+APIs: when Brave, Serper.dev or SearXNG is configured, the web module runs
+`site:linkedin.com/in "<target>"` for username/person targets and stores only
+normalized `/in/<slug>` results as LOW-confidence mention leads.
 
 ## Dependency licenses
 

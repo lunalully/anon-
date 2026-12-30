@@ -43,7 +43,7 @@ $ anon user torvalds --site github
       limit: Shared usernames are common; matching handles do not establish that accounts belong to the same person.
 ```
 
-ANON is a v1.0.5 implementation: every module listed below is implemented and tested
+ANON is a v1.0.6 implementation: every module listed below is implemented and tested
 against fake servers and/or the real public APIs. Nothing is a mocked module.
 
 ---
@@ -75,9 +75,10 @@ against fake servers and/or the real public APIs. Nothing is a mocked module.
 ## What ANON does
 
 - **Username intelligence** — probes public profile rules from an attributed,
-  embedded Sherlock-format manifest: **44 curated sites** in fast mode and
-  **563 compatible non-NSFW sites** in deep mode. ANON uses its own probe engine:
-  status-code, missing-content-marker and redirect rules, WAF/challenge detection,
+  embedded Sherlock-format manifest: **45 curated sites** (including LinkedIn) in
+  fast mode and **563 compatible non-NSFW sites** in deep mode. ANON uses its own
+  probe engine: status-code, missing-content-marker and redirect rules,
+  WAF/challenge detection (including LinkedIn HTTP 999/authwall/reCAPTCHA walls),
   honest User-Agent, per-host rate limiting and **negative-control validation** to
   reject soft-404/login-wall false positives.
 - **Person intelligence** — name normalization, diacritic folding, reordered and
@@ -91,7 +92,10 @@ against fake servers and/or the real public APIs. Nothing is a mocked module.
   (deep) recent public events through the official REST API.
 - **Web / digital footprint** — permitted search APIs only: DuckDuckGo Instant
   Answer, Hacker News Algolia, and optionally Brave Search, Serper.dev or an
-  operator-supplied SearXNG instance.
+  operator-supplied SearXNG instance. When one of those site-search-capable
+  providers is configured, ANON also runs `site:linkedin.com/in "<alvo>"` to
+  surface public LinkedIn profile links (LinkedIn itself refuses unauthenticated
+  automated profile checks with HTTP 999/authwall, which ANON never bypasses).
 - **Own correlation engine** — a fixed, documented factor table produces a 0–100
   score, `VERIFIED` / `POTENTIAL` / `UNVERIFIED` status, visible factors and
   per-relationship limitations. No black-box scoring.
@@ -128,12 +132,12 @@ Seven modules are loaded (`anon modules`):
 
 | ID | Name | Primary sources | Notes |
 |---|---|---|---|
-| `username` | Username Intelligence | 563-site manifest (44 curated in fast mode) | Own probe engine; WAF detection; negative-control validation |
+| `username` | Username Intelligence | 563-site manifest (45 curated in fast mode, incl. LinkedIn) | Own probe engine; WAF/authwall detection; negative-control validation |
 | `person` | Person Intelligence | Wikipedia, Wikidata, GitHub user search | Name variants and derived handles are exploratory pivots |
 | `email` | Email Intelligence | DNS, Gravatar, HIBP (optional key), GitHub commits | No account enumeration; breach names only |
 | `social` | Social Intelligence | Hacker News, GitLab, Keybase public APIs | Exact username checks |
 | `github` | GitHub Intelligence | GitHub REST API | Profile, repos, orgs; events in deep mode |
-| `web` | Web & Digital Footprint | DuckDuckGo Instant Answer, HN Algolia, optional Brave / Serper / SearXNG | Permitted APIs only; URL deduplication |
+| `web` | Web & Digital Footprint | DuckDuckGo Instant Answer, HN Algolia, optional Brave / Serper / SearXNG | Permitted APIs only; URL deduplication; LinkedIn `site:` discovery with site-search-capable providers |
 | `correlation` | Correlation Engine | Evidence from the current investigation | Factor-based scoring; cannot be disabled |
 
 The embedded manifest contains 595 site definitions from Sherlock (pinned
@@ -198,7 +202,7 @@ make install               # or: go install ./cmd/anon
 Manual build:
 
 ```bash
-CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.0.5" -o bin/anon ./cmd/anon
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.0.6" -o bin/anon ./cmd/anon
 ```
 
 Cross-compilation works with the usual `GOOS`/`GOARCH` variables because SQLite

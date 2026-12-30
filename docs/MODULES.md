@@ -18,8 +18,10 @@ validate rule-based hits against a negative control.
   NSFW sites are excluded unless `sources.username.include_nsfw: true`.
   Of 595 manifest objects: 587 loaded, 4 native, 2 excluded, 2 unsupported, 24 NSFW.
 - **Selection:**
-  - fast (default): 44 curated sites (all present in the snapshot);
-  - deep (`--deep`): all compatible non-NSFW sites (563);
+  - fast (default): 45 curated sites (all present in the snapshot, including
+    LinkedIn);
+  - deep (`--deep`): all compatible non-NSFW sites (563, already including
+    LinkedIn);
   - `--site name[,name]` (repeatable/comma-separated): explicit manifest site
     names or slugs; unknown names are rejected by the planner; explicitly selected
     NSFW sites error unless NSFW is enabled;
@@ -37,9 +39,20 @@ validate rule-based hits against a negative control.
 - **Protections:** 401/403/407, 429, 5xx and 451 are never evidence; 429 is
   `rate_limited`, 5xx is `error`, 401/403/407/451 are `blocked`; WAF/challenge
   fingerprints (Cloudflare, AWS WAF, PerimeterX, Reddit JS challenge, proof-of-work
-  pages, DDoS-Guard, "Access Denied"/"Forbidden" titles, etc.) mark a probe
-  `blocked`. Probes that redirect to a different registrable domain are
-  `uncertain` unless the site's main domain matches the destination.
+  pages, DDoS-Guard, "Access Denied"/"Forbidden" titles, LinkedIn login walls,
+  "Checking your browser - reCAPTCHA", etc.) mark a probe `blocked`. HTTP **999**
+  (non-standard refusal used by LinkedIn) is `blocked`, and redirects ending on
+  authwall/checkpoint/login paths are `blocked` rather than evidence. Probes that
+  redirect to a different registrable domain are `uncertain` unless the site's
+  main domain matches the destination.
+- **LinkedIn:** in the curated set and deep set (`https://linkedin.com/in/{slug}`).
+  The manifest's alphanumeric-only slug pattern is overridden to
+  `^[a-z0-9][a-z0-9_-]{2,99}$` so public slugs with hyphens/underscores are probed
+  (dots are skipped). LinkedIn currently refuses unauthenticated automated
+  requests with HTTP 999 / authwall / reCAPTCHA, so direct probes usually finish
+  as `blocked` (never evidence, never bypassed). Public LinkedIn profile links can
+  instead be discovered via the `web` module's `site:linkedin.com/in` search when
+  Brave, Serper or SearXNG is configured (see below).
 - **Negative control:** every rule-based finding triggers a second probe with a
   random pattern-compatible handle:
   - control also "found" → target finding **discarded** (`uncertain`, likely
@@ -201,6 +214,18 @@ account testing.
   Serper (requires `api_keys.serper`, disabled by default), SearXNG (when
   `searxng_url`/`ANON_SEARXNG_URL` is set).
 - **Query:** quoted normalized target, e.g. `"Luna Example"` or `"user@example.com"`.
+- **LinkedIn site discovery:** for username and person targets, when at least one
+  eligible provider is active (Brave, Serper or SearXNG — **not** DuckDuckGo
+  Instant Answer or HN Algolia), ANON also queries
+  `site:linkedin.com/in "<target>"`. Only results on `linkedin.com` / subdomains
+  under `/in/<slug>` are kept, normalized to `https://www.linkedin.com/in/<slug>`
+  (tracking query/extra path removed) and deduplicated. Evidence:
+  `kind=mention`, `source=linkedin`, label `LinkedIn profile (web search)`, LOW
+  confidence, metadata `discovery=linkedin_site_search`, provider and query. A
+  separate `linkedin` SourceRun reports results/errors/empty. If no eligible
+  provider is configured, a note explains the requirement (direct LinkedIn
+  probing is usually refused with HTTP 999/authwall; see username module). Email
+  targets do not run this query.
 - **Providers:**
   - DuckDuckGo Instant Answer: abstract, direct results, related topics
     (including nested groups), HTML stripped, URL validated; provider metadata
@@ -219,13 +244,19 @@ account testing.
 - **Evidence:** `kind=mention`, `module=web`, `source=<provider>`, label e.g.
   "DuckDuckGo result"/"Hacker News mention", title/value, URL, stripped snippet,
   low confidence, metadata provider/query/published_at/etc. Notes say search
-  results/mentions are not identity confirmation.
+  results/mentions are not identity confirmation. LinkedIn discovery evidence
+  uses `source=linkedin` and label `LinkedIn profile (web search)`.
 - **Errors:** missing keys → `skipped` (no request); rate limit → `rate_limited`;
   auth/quota errors → `error` with a safe message (no keys); independent providers
   continue.
-- **No scraping of search HTML pages, no CAPTCHA bypass, no browser automation.**
+- **No scraping of search HTML pages, no CAPTCHA bypass, no browser automation,
+  no LinkedIn login/authwall circumvention.** LinkedIn discovery relies on a
+  configured search API's index (`site:` query) or the direct public-page probe.
 - **Config:** `modules.web.*`, `sources.web.{duckduckgo,hackernews,brave,serper,
-  searxng_url,max_results}`, `api_keys.{brave,serper}`.
+  searxng_url,max_results}`, `api_keys.{brave,serper}`. To enable LinkedIn web
+  discovery: configure `api_keys.serper`/`SERPER_API_KEY` (with
+  `sources.web.serper: true`), `api_keys.brave`/`BRAVE_API_KEY` (with
+  `sources.web.brave: true`), or `sources.web.searxng_url`/`ANON_SEARXNG_URL`.
 
 ## `correlation` — Correlation Engine
 

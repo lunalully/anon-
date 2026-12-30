@@ -9,6 +9,7 @@ environment variables. This document describes what is requested and stored.
 | Module | Source | Endpoint(s) | Auth | Stored evidence fields |
 |---|---|---|---|---|
 | username | Manifest site rules | Per-site URL/probe from `data/sherlock-sites.json` | None | Site, profile URL, HTTP status, page title, rule type, negative-control result, confidence/reasons |
+| username | LinkedIn (direct public-page probe) | `https://linkedin.com/in/{slug}` (manifest rule, GET) | None | Usually no evidence: automated unauthenticated requests are refused with HTTP 999, authwall/login redirects or a reCAPTCHA browser check, all classified `blocked` |
 | person | Wikipedia | `https://<lang>.wikipedia.org/w/api.php` (`action=query&list=search`) | None | Title, article URL, snippet, page id, word count, timestamp |
 | person | Wikidata | `https://www.wikidata.org/w/api.php` (`action=wbsearchentities`) | None | QID, label, description, entity URL, match info |
 | person | GitHub user search | `https://api.github.com/search/users`, `/users/{login}` | Optional Bearer token | Candidate login, profile URL, display name, bio, links, location, company, public email, followers/repo counts, created_at |
@@ -25,11 +26,12 @@ environment variables. This document describes what is requested and stored.
 | web | Brave Search (optional) | `https://api.search.brave.com/res/v1/web/search` | `X-Subscription-Token` | Title, URL, description, age |
 | web | Serper.dev (optional) | `https://serper.dev/search` (POST JSON) | `X-API-KEY` | Title, link, snippet, date |
 | web | SearXNG (optional) | `<instance>/search?q=...&format=json` | None (instance-dependent) | Title, URL, content, engine |
+| web | LinkedIn profile discovery via site search | `site:linkedin.com/in "<target>"` sent to configured Brave, Serper or SearXNG | Provider key/URL | Normalized `https://www.linkedin.com/in/<slug>` URL, title, snippet, provider, query (`source=linkedin`, kind `mention`, LOW confidence) |
 | update | GitHub Releases | `https://api.github.com/repos/lunalully/anon-/releases/latest` | Optional token (needed for private repo) | Tag, release URL, date, notes, asset names (not stored in DB) |
 
 ## Request behavior
 
-- **User-Agent:** `ANON/1.0.5 (+https://github.com/lunalully/anon-; public-source OSINT)`.
+- **User-Agent:** `ANON/1.0.6 (+https://github.com/lunalully/anon-; public-source OSINT)`.
   No browser impersonation.
 - **Rate limiting:** per-host limiter (default 3 concurrent, 120 ms minimum spacing)
   plus module concurrency limits. Throttled/refused responses are reported, not
@@ -68,6 +70,27 @@ environment variables. This document describes what is requested and stored.
 - **Site probes:** one request per site (plus optional GET fallback after HEAD
   405/501, and one negative-control request per rule-based finding). Hosts are
   spaced; parallel fan-out is bounded per module.
+
+## LinkedIn
+
+LinkedIn is included in the username manifest and curated fast set
+(`45` curated sites; deep has `563`). ANON requests only the public profile URL
+`https://linkedin.com/in/<slug>` with its honest User-Agent. At review time
+LinkedIn answered existing profiles with **HTTP 999**, non-existent slugs with an
+HTTP 200 `Checking your browser - reCAPTCHA` page, and some flows redirect to
+`/authwall`. ANON classifies HTTP 999, authwall/checkpoint/login URLs and those
+challenge bodies as `blocked`; it does **not** authenticate, spoof browsers,
+solve CAPTCHAs or bypass the authwall.
+
+Because direct automated LinkedIn checks are normally refused, ANON also
+supports LinkedIn **discovery through configured search APIs**: for username and
+person targets, the web module sends `site:linkedin.com/in "<target>"` to Brave,
+Serper or a SearXNG instance when one is configured, keeps only `/in/<slug>`
+results on LinkedIn hosts, normalizes and deduplicates the URLs, and stores them
+as LOW-confidence `mention` evidence (`source=linkedin`, label
+`LinkedIn profile (web search)`). Without one of those providers, no LinkedIn
+web results are produced. Results are leads to review manually, not identity
+confirmation.
 
 ## Privacy and data-minimization notes
 

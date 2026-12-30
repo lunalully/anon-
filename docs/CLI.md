@@ -13,7 +13,7 @@ Global flags (valid before or after subcommands, and after positional arguments)
 | `--config <path>` | Config file (default `$ANON_CONFIG` or `~/.config/anon/config.yaml`) |
 | `--no-color` | Disable ANSI colors (`NO_COLOR` env is also honored) |
 | `-h, --help` | Help for any command |
-| `-v, --version` | Print `anon version 1.0.5` |
+| `-v, --version` | Print `anon version 1.0.6` |
 
 Terminal behavior adapts automatically: non-TTY output has no color/spinner and
 prints plain completion lines; `--json` suppresses all progress output so stdout
@@ -36,8 +36,8 @@ Investigates a username.
 | `--also <a,b>` | Operator-supplied alternate usernames (comma-separated or repeated; max 10). Each alternate gets its own tasks and an `operator_alias` penalty in correlation |
 | `--json` | Print the portable investigation JSON to stdout |
 
-Normal (non-deep) user runs: username curated (44 sites) + GitHub + social APIs
-per target (primary and `--also` handles).
+Normal (non-deep) user runs: username curated (45 sites, including LinkedIn) +
+GitHub + social APIs per target (primary and `--also` handles).
 
 Examples:
 

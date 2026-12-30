@@ -195,8 +195,20 @@ func printInvestigationDetail(ui *terminal.UI, inv *models.Investigation, eviden
 }
 
 func printRunNotes(ui *terminal.UI, inv *models.Investigation, limit int) {
+	// Show investigation-level notes plus LinkedIn refusal/limitation notes
+	// collected inside module runs, so the operator understands why no
+	// LinkedIn result appeared.
+	notes := append([]string(nil), inv.Notes...)
+	for _, run := range inv.ModuleRuns {
+		for _, note := range run.Notes {
+			if strings.HasPrefix(note, "LinkedIn:") {
+				notes = append(notes, note)
+			}
+		}
+	}
+	notes = helpers.UniqueStrings(notes)
 	shown := 0
-	for _, note := range inv.Notes {
+	for _, note := range notes {
 		if shown >= limit {
 			break
 		}

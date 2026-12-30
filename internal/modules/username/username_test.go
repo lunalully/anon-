@@ -48,6 +48,26 @@ func TestEmbeddedDatasetAndCuratedSites(t *testing.T) {
 	if _, ok := ds.Lookup("reddit"); !ok {
 		t.Error("case-insensitive lookup failed for reddit")
 	}
+	li, ok := ds.Lookup("LinkedIn")
+	if !ok {
+		t.Fatal("LinkedIn missing from embedded manifest")
+	}
+	if li.regex == nil || !li.regex.MatchString("luna-example_1") || li.regex.MatchString("luna.example") || li.regex.MatchString("ab") {
+		t.Errorf("LinkedIn slug pattern override wrong: %v", li.regex)
+	}
+	if sel := ds.SelectSites(nil, false, false, 0); len(sel.Sites) == 0 {
+		t.Error("empty fast selection")
+	} else {
+		foundLI := false
+		for _, s := range sel.Sites {
+			if s.Name == "LinkedIn" {
+				foundLI = true
+			}
+		}
+		if !foundLI {
+			t.Error("LinkedIn should be part of the curated fast set")
+		}
+	}
 	if _, ok := ds.Lookup("hacker-news"); ok {
 		t.Error("unexpected dataset hit for hacker-news")
 	}
@@ -158,6 +178,16 @@ func TestProbeSiteRulesAndProtections(t *testing.T) {
 		http.Redirect(w, r, "/redir/missing", http.StatusFound)
 	})
 	mux.HandleFunc("/limited/", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(429) })
+	mux.HandleFunc("/li999/", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(999) })
+	mux.HandleFunc("/licaptcha/", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<html><head><title>Checking your browser - reCAPTCHA</title></head></html>`))
+	})
+	mux.HandleFunc("/authstart/", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/authwall?session=abc", http.StatusFound)
+	})
+	mux.HandleFunc("/authwall", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<html><title>Sign in</title><body>Join now</body></html>`))
+	})
 	mux.HandleFunc("/broken/", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(502) })
 	mux.HandleFunc("/forbidden/", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(403) })
 	mux.HandleFunc("/head405/", func(w http.ResponseWriter, r *http.Request) {
@@ -231,6 +261,22 @@ func TestProbeSiteRulesAndProtections(t *testing.T) {
 		t.Errorf("documented 403 missing-user code should be not_found: %+v", out)
 	}
 
+	// LinkedIn-style refusals: HTTP 999, reCAPTCHA browser check, authwall redirect.
+	out = m.probeSite(ctx, "alice", models.OriginPrimary, testSite("LinkedIn999", base+"/li999/{}", "status_code", ""))
+	if out.Status != "blocked" || out.Evidence != nil || !strings.Contains(out.Source.Note, "999") {
+		t.Errorf("HTTP 999 outcome = %+v", out)
+	}
+	captchaSite := testSite("LinkedInCaptcha", base+"/licaptcha/{}", "status_code", "")
+	captchaSite.RequestMethod = "GET" // LinkedIn uses GET, so the challenge body is inspected
+	out = m.probeSite(ctx, "alice", models.OriginPrimary, captchaSite)
+	if out.Status != "blocked" || out.Evidence != nil || !strings.Contains(strings.ToLower(out.Source.Note), "recaptcha") {
+		t.Errorf("reCAPTCHA browser check outcome = %+v", out)
+	}
+	out = m.probeSite(ctx, "alice", models.OriginPrimary, testSite("Authwall", base+"/authstart/{}", "status_code", ""))
+	if out.Status != "blocked" || out.Evidence != nil || !strings.Contains(out.Source.Note, "authentication") {
+		t.Errorf("authwall redirect outcome = %+v", out)
+	}
+
 	// response_url redirects are not followed and are matched against errorUrl.
 	redirSite := testSite("Redirect", base+"/redir/{}", "response_url", "")
 	redirSite.ErrorURL = base + "/redir/missing"
@@ -274,6 +320,34 @@ func TestProbeSiteRulesAndProtections(t *testing.T) {
 	// Invalid URL.
 	if out = m.probeSite(ctx, "alice", models.OriginPrimary, testSite("Bad", "ftp://example.com/{}", "status_code", "")); out.Status != "error" {
 		t.Errorf("invalid URL outcome = %+v", out)
+	}
+}
+
+func TestCollectLinkedInBlockedAddsExplanation(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(999)
+	}))
+	defer srv.Close()
+	ds, err := ParseDataset([]byte(fmt.Sprintf(`{
+		"LinkedIn": {"url": %q, "errorType": "status_code", "request_method": "GET", "username_claimed": "alice"}
+	}`, srv.URL+"/in/{}")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := testModule(t, ds)
+	res, err := m.Collect(context.Background(), models.Target{Type: models.TargetUsername, Value: "alice", Origin: models.OriginPrimary}, models.RunOptions{Sites: []string{"LinkedIn"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Evidence) != 0 || len(res.Sources) != 1 {
+		t.Fatalf("blocked LinkedIn should yield no evidence: %+v", res)
+	}
+	if res.Sources[0].Source != "linkedin" || res.Sources[0].Status != "blocked" || !strings.Contains(res.Sources[0].Note, "999") {
+		t.Errorf("LinkedIn source run = %+v", res.Sources[0])
+	}
+	notes := strings.Join(res.Notes, " | ")
+	if !strings.Contains(notes, "LinkedIn: direct profile probe refused") || !strings.Contains(notes, "never bypasses LinkedIn") || !strings.Contains(notes, "site:linkedin.com/in") {
+		t.Errorf("missing LinkedIn explanation note: %s", notes)
 	}
 }
 

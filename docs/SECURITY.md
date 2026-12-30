@@ -27,6 +27,10 @@ ANON does **not**:
   proxies/user agents to evade detection;
 - scrape search engine result pages or other pages in bulk; web search uses
   permitted APIs only;
+- log into LinkedIn, bypass its authwall/login wall, or solve its reCAPTCHA
+  challenge; LinkedIn refusals (HTTP 999, authwall, browser check) are reported
+  as `blocked`, and LinkedIn profiles may only surface through the public-page
+  probe or a configured search API's `site:linkedin.com/in` results;
 - collect private data, access non-public repositories/accounts, or exploit
   vulnerabilities;
 - request, download, store or display passwords, hashes, tokens, cookies or

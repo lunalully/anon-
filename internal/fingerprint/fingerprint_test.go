@@ -19,6 +19,12 @@ func TestDetectWAF(t *testing.T) {
 	if blocked, reason := DetectWAF(200, http.Header{}, []byte(`<html><head><title>Just a moment...</title></head></html>`)); !blocked || reason == "" {
 		t.Errorf("cloudflare body challenge not detected: %v %q", blocked, reason)
 	}
+	if blocked, reason := DetectWAF(200, http.Header{}, []byte(`<html><head><title>Checking your browser - reCAPTCHA</title></head></html>`)); !blocked || reason == "" {
+		t.Errorf("reCAPTCHA browser check not detected: %v %q", blocked, reason)
+	}
+	if blocked, reason := DetectWAF(200, http.Header{}, []byte(`<html><title>LinkedIn Login, Sign in</title></html>`)); !blocked || reason == "" {
+		t.Errorf("LinkedIn login wall not detected: %v %q", blocked, reason)
+	}
 	if blocked, _ := DetectWAF(200, http.Header{}, []byte(`<html><title>Normal profile</title><body>Hello world</body></html>`)); blocked {
 		t.Error("normal page flagged as WAF")
 	}

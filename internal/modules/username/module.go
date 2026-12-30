@@ -268,6 +268,18 @@ func (m *Module) Collect(ctx context.Context, target models.Target, opts models.
 		"Evaluated %d sites for @%s: %d passed (including negative-control checks), %d not found, %d blocked/uncertain, %d errors, %d skipped.",
 		total, username, foundN, notFoundN, blockedN, errN, skippedN,
 	))
+	for _, s := range res.Sources {
+		if s.Source != "linkedin" {
+			continue
+		}
+		switch s.Status {
+		case "blocked", "uncertain", "rate_limited", "error":
+			res.Notes = append(res.Notes, fmt.Sprintf(
+				"LinkedIn: direct profile probe refused (%s); ANON never bypasses LinkedIn authwall/reCAPTCHA. To surface LinkedIn profiles via public web search, configure Brave, Serper or SearXNG (ANON runs site:linkedin.com/in queries).",
+				s.Note,
+			))
+		}
+	}
 	if ctx.Err() != nil {
 		return res, ctx.Err()
 	}
