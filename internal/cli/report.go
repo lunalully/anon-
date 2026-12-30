@@ -116,6 +116,6 @@ func (a *App) runReport(ref, format, outDir string, jsonOut bool) error {
 		ext := strings.TrimPrefix(strings.ToUpper(filepath.Ext(p)), ".")
 		ui.Success(ext, "%s", p)
 	}
-	ui.Info(ui.T("Tip", "Dica"), "%s", ui.T("the HTML report is a simple clickable list of where each finding was found; full evidence stays in results/<id>.json", "o relatório HTML é uma lista simples e clicável de onde cada achado foi encontrado; as evidências completas ficam em results/<id>.json"))
+	ui.Info(ui.T("Tip", "Dica"), "%s", ui.T("TXT is the default report format; use --format html for a clickable list. Full evidence stays in results/<id>.json.", "TXT é o formato padrão; use --format html para uma lista clicável. As evidências completas ficam em results/<id>.json."))
 	return nil
 }

@@ -4,6 +4,15 @@ All notable changes to ANON are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.4] — 2026-12-30
+
+### Fixed
+
+- `anon report` tip now reflects the TXT-only default and mentions
+  `--format html` only as an optional choice.
+
+[1.0.4]: https://github.com/lunalully/anon-/releases/tag/v1.0.4
+
 ## [1.0.3] — 2026-12-30
 
 ### Changed

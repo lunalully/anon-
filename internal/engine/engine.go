@@ -36,7 +36,7 @@ func New(cfg *config.Config, registry *core.Registry, analyzer core.Analyzer, ve
 		registry = core.NewRegistry()
 	}
 	if version == "" {
-		version = "1.0.3"
+		version = "1.0.4"
 	}
 	return &Engine{cfg: cfg, registry: registry, analyzer: analyzer, version: version}
 }
