@@ -27,7 +27,7 @@ automation, account-enumeration endpoints or scraped search pages are invoked.
 - ANON needs structured evidence (HTTP status, rule used, negative-control result,
   WAF/block classification, confidence, reasons) rather than CLI text parsing.
 - Sherlock's browser User-Agent headers and cookie entries are not reused; ANON
-  identifies itself honestly as `ANON/1.0.6`.
+  identifies itself honestly as `ANON/1.0.7`.
 - Rule-based "found" results are prone to soft-404/login-wall false positives.
   ANON adds a **negative control**: a random pattern-compatible nonexistent handle
   is probed with the same rule; if it also matches, the finding is discarded. If

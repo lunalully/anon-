@@ -16,7 +16,7 @@ environment variables. This document describes what is requested and stored.
 | email | DNS | System resolver (`LookupMX`, `LookupTXT`) | None | MX hosts/preferences, SPF record, DMARC record + policy |
 | email | Gravatar | `https://secure.gravatar.com/<md5(email)>.json` | None | Profile URL, username, display name, bio, location, URLs, hash |
 | email | Have I Been Pwned | `https://haveibeenpwned.com/api/v3/breachedaccount/<email>?truncateResponse=true` | `hibp-api-key` header | Breach names only |
-| email | GitHub commit search | `https://api.github.com/search/commits?q=author-email:<email>&sort=author-date` | Optional token | SHA, commit URL, repo, author login/profile, display name, message first line, author date |
+| email | GitHub commit search (public repos only) | `https://api.github.com/search/commits?q=author-email:<email>&sort=author-date` | Optional token | SHA, commit URL, repo, author login/profile, display name, message first line, author date — only where `repository.private == false` and visibility is public/unset; private/internal results are discarded before evidence creation |
 | social | Hacker News | `https://hacker-news.firebaseio.com/v0/user/<id>.json` | None | Exact user id, created time, karma, stripped about/bio, links in about |
 | social | GitLab | `https://gitlab.com/api/v4/users?username=<name>` | None | User id, username, name, state, bio, location, public email, website, organization, created_at, profile URL |
 | social | Keybase | `https://keybase.io/_/api/1.0/user/lookup.json?usernames=<name>` | None | User id, username casing, profile name/location/bio/website, verified proof service URLs, created time |
@@ -31,7 +31,7 @@ environment variables. This document describes what is requested and stored.
 
 ## Request behavior
 
-- **User-Agent:** `ANON/1.0.6 (+https://github.com/lunalully/anon-; public-source OSINT)`.
+- **User-Agent:** `ANON/1.0.7 (+https://github.com/lunalully/anon-; public-source OSINT)`.
   No browser impersonation.
 - **Rate limiting:** per-host limiter (default 3 concurrent, 120 ms minimum spacing)
   plus module concurrency limits. Throttled/refused responses are reported, not
@@ -101,7 +101,11 @@ confirmation.
   breach names. ANON does not request breach details, passwords or hashes.
 - **GitHub commit search:** sends the email as a search query to GitHub. Results
   may include author names/logins/repos already public in Git history. Commit
-  author emails are self-reported and can be spoofed.
+  author emails are self-reported and can be spoofed. When a token is configured,
+  GitHub may return commits from private/internal repositories visible to that
+  token; ANON checks `repository.private` / `repository.visibility` and discards
+  any non-public result before building evidence. Only an aggregate ignored count
+  is kept in the source note — never private repository names, URLs or messages.
 - **Search providers:** the quoted query (name, username or email) is sent to each
   enabled provider (DuckDuckGo/HN by default; Brave/Serper/SearXNG if configured).
 - **Wikipedia/Wikidata:** name queries are sent to Wikimedia public APIs.

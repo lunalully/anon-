@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/md5"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/lunalully/anon-/internal/collectors"
 	"github.com/lunalully/anon-/internal/config"
+	"github.com/lunalully/anon-/internal/normalizer"
 	"github.com/lunalully/anon-/pkg/models"
 )
 
@@ -213,6 +215,88 @@ func TestEmailHIBNeedsKeyAndEmptyResults(t *testing.T) {
 	}
 	if !foundSkip {
 		t.Errorf("HIBP skip not recorded: %+v", res.Sources)
+	}
+}
+
+func TestEmailGitHubCommitsExcludePrivateAndInternalRepositories(t *testing.T) {
+	var sawPerPage, sawAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sawPerPage = r.URL.Query().Get("per_page")
+		sawAuth = r.Header.Get("Authorization")
+		if r.URL.Path != "/search/commits" {
+			w.WriteHeader(404)
+			return
+		}
+		q := r.URL.Query().Get("q")
+		if strings.Contains(q, "privateonly@example.com") {
+			_, _ = w.Write([]byte(`{"total_count":2,"items":[
+				{"sha":"priv1","html_url":"https://github.com/org/secret-one/commit/priv1","repository":{"full_name":"org/secret-one","private":true,"visibility":"private"},"commit":{"author":{"name":"Alice","email":"privateonly@example.com"},"message":"secret one"}},
+				{"sha":"int1","html_url":"https://github.com/org/secret-two/commit/int1","repository":{"full_name":"org/secret-two","private":false,"visibility":"internal"},"commit":{"author":{"name":"Alice","email":"privateonly@example.com"},"message":"internal work"}}
+			]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"total_count":5,"items":[
+			{"sha":"priv0001","html_url":"https://github.com/org/secret-private/commit/priv0001","repository":{"full_name":"org/secret-private","html_url":"https://github.com/org/secret-private","private":true,"visibility":"private"},"author":{"login":"orgbot","html_url":"https://github.com/orgbot"},"commit":{"author":{"name":"Private Bot","email":"user@example.com"},"message":"private repo work"}},
+			{"sha":"int0001","html_url":"https://github.com/org/secret-internal/commit/int0001","repository":{"full_name":"org/secret-internal","html_url":"https://github.com/org/secret-internal","private":false,"visibility":"internal"},"commit":{"author":{"name":"Internal Bot","email":"user@example.com"},"message":"internal repo work"}},
+			{"sha":"pub0001","html_url":"https://github.com/alice/public-repo/commit/pub0001","repository":{"full_name":"alice/public-repo","html_url":"https://github.com/alice/public-repo","private":false,"visibility":"public"},"author":{"login":"alice","html_url":"https://github.com/alice"},"commit":{"author":{"name":"Alice","email":"user@example.com"},"message":"public change"}},
+			{"sha":"pub0002","html_url":"https://github.com/alice/legacy-public/commit/pub0002","repository":{"full_name":"alice/legacy-public","html_url":"https://github.com/alice/legacy-public","private":false},"author":{"login":"alice","html_url":"https://github.com/alice"},"commit":{"author":{"name":"Alice","email":"user@example.com"},"message":"public change two"}},
+			{"sha":"pub0003","html_url":"https://github.com/alice/third-public/commit/pub0003","repository":{"full_name":"alice/third-public","html_url":"https://github.com/alice/third-public","private":false,"visibility":"public"},"author":{"login":"alice","html_url":"https://github.com/alice"},"commit":{"author":{"name":"Alice","email":"user@example.com"},"message":"third public change"}}
+		]}`))
+	}))
+	defer srv.Close()
+
+	cfg := config.Default()
+	cfg.Sources.Email.MaxCommits = 2
+	client := collectors.NewClient(nil, time.Hour, 3*time.Second)
+	client.Limiter = collectors.NewHostLimiter(8, 0)
+	gh := collectors.NewGitHubClient(client, "tok-with-private-access", srv.URL)
+	m := NewWithDeps(cfg, client, &fakeResolver{}, gh)
+	parts := normalizer.EmailParts{Normalized: "user@example.com", Domain: "example.com", Local: "user"}
+
+	res := m.lookupGitHubCommits(context.Background(), "user@example.com", parts, models.OriginPrimary)
+	if sawAuth != "Bearer tok-with-private-access" {
+		t.Errorf("Authorization header = %q", sawAuth)
+	}
+	if sawPerPage != "25" {
+		t.Errorf("per_page = %q, want over-fetch 25 for MaxCommits=2", sawPerPage)
+	}
+	if len(res.evidence) != 2 {
+		t.Fatalf("public evidence = %d, want 2 (private/internal filtered, capped at MaxCommits): %+v", len(res.evidence), res.evidence)
+	}
+	if len(res.sources) != 1 || res.sources[0].Status != "ok" || res.sources[0].Results != 2 {
+		t.Fatalf("source run = %+v", res.sources)
+	}
+	note := res.sources[0].Note
+	if !strings.Contains(note, "2 public commit(s) returned") || !strings.Contains(note, "2 private/internal commit(s) ignored") {
+		t.Errorf("source note = %q", note)
+	}
+	raw, _ := json.Marshal(res.evidence)
+	joined := string(raw)
+	for _, forbidden := range []string{"secret-private", "secret-internal", "priv0001", "int0001", "third-public", "pub0003", "private repo work", "internal repo work"} {
+		if strings.Contains(joined, forbidden) {
+			t.Errorf("private/internal/capped commit leaked into evidence (%q): %s", forbidden, joined)
+		}
+	}
+	for _, want := range []string{"alice/public-repo@pub0001", "alice/legacy-public@pub0002"} {
+		found := false
+		for _, e := range res.evidence {
+			if e.Value == want && e.Label == "GitHub public commit" {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("expected public commit %q in evidence", want)
+		}
+	}
+
+	// Only private/internal commits accessible: nothing is returned as evidence.
+	partsPrivate := normalizer.EmailParts{Normalized: "privateonly@example.com", Domain: "example.com", Local: "privateonly"}
+	resPrivate := m.lookupGitHubCommits(context.Background(), "privateonly@example.com", partsPrivate, models.OriginPrimary)
+	if len(resPrivate.evidence) != 0 {
+		t.Fatalf("private/internal commits leaked: %+v", resPrivate.evidence)
+	}
+	if len(resPrivate.sources) != 1 || resPrivate.sources[0].Status != "not_found" || !strings.Contains(resPrivate.sources[0].Note, "private/internal commit(s) ignored") {
+		t.Errorf("private-only source run = %+v", resPrivate.sources)
 	}
 }
 

@@ -32,7 +32,11 @@ ANON does **not**:
   as `blocked`, and LinkedIn profiles may only surface through the public-page
   probe or a configured search API's `site:linkedin.com/in` results;
 - collect private data, access non-public repositories/accounts, or exploit
-  vulnerabilities;
+  vulnerabilities. GitHub commit-search results are filtered with the API's
+  `repository.private` / `repository.visibility` metadata: commits from private
+  or internal repositories visible to an operator token are discarded before any
+  evidence, report or database row is created (only an aggregate ignored count is
+  kept in the source note);
 - request, download, store or display passwords, hashes, tokens, cookies or
   credential dumps. HIBP lookups set `truncateResponse=true` (breach names only);
 - clone or scan repositories for secrets (Gitleaks is not invoked);
@@ -66,7 +70,7 @@ used.
 
 | Secret | Storage / transport | Safeguards |
 |---|---|---|
-| GitHub token | `api_keys.github` or env `GITHUB_TOKEN`/`GH_TOKEN`/`ANON_GITHUB_TOKEN` | Sent as `Authorization: Bearer`; never logged; authenticated requests bypass cache; errors scrub configured secret values; masked in config output |
+| GitHub token | `api_keys.github` or env `GITHUB_TOKEN`/`GH_TOKEN`/`ANON_GITHUB_TOKEN` | Sent as `Authorization: Bearer`; never logged; authenticated requests bypass cache; errors scrub configured secret values; masked in config output. Commit search results are visibility-filtered: private/internal repositories accessible to the token are never emitted as evidence (only an aggregate ignored count appears in the source note) |
 | HIBP key | `api_keys.hibp` or env `HIBP_API_KEY`/`ANON_HIBP_API_KEY` | Sent as `hibp-api-key`; skipped when absent; authenticated requests bypass cache |
 | Brave key | `api_keys.brave` or env | Sent as `X-Subscription-Token`; masked/redacted |
 | Serper key | `api_keys.serper` or env | Sent as `X-API-KEY`; masked/redacted |

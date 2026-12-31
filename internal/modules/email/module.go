@@ -457,7 +457,21 @@ func (m *Module) lookupGitHubCommits(ctx context.Context, email string, parts no
 	if !m.cfg.Sources.Email.GitHubCommits {
 		return providerResult{sources: []models.SourceRun{{Source: "github:commits", Status: "skipped", Note: "disabled in configuration"}}}
 	}
-	items, total, err := m.gh.SearchCommitsByEmail(ctx, email, m.cfg.Sources.Email.MaxCommits)
+	want := m.cfg.Sources.Email.MaxCommits
+	if want <= 0 {
+		want = 10
+	}
+	// Over-fetch candidates so private/internal commits (visible only because
+	// an operator token has access to them) can be discarded without starving
+	// the public result limit.
+	fetch := want * 4
+	if fetch < 25 {
+		fetch = 25
+	}
+	if fetch > 100 {
+		fetch = 100
+	}
+	items, total, err := m.gh.SearchCommitsByEmail(ctx, email, fetch)
 	if err != nil {
 		if errors.Is(err, collectors.ErrGitHubNotFound) {
 			return providerResult{sources: []models.SourceRun{{Source: "github:commits", Status: "not_found", Note: "no public commits matched this author email"}}}
@@ -472,8 +486,19 @@ func (m *Module) lookupGitHubCommits(ctx context.Context, email string, parts no
 		return providerResult{sources: []models.SourceRun{{Source: "github:commits", Status: "not_found", Note: "no public commits matched this author email"}}}
 	}
 	now := time.Now().UTC()
-	evs := make([]models.Evidence, 0, len(items))
+	evs := make([]models.Evidence, 0, min(want, len(items)))
+	ignoredNonPublic := 0
 	for _, it := range items {
+		// GitHub's commit search can include private/internal repositories when
+		// the request is authenticated. ANON is public-source only: never turn
+		// token-visible private commits into evidence, even when a token is set.
+		if !commitRepositoryIsPublic(it) {
+			ignoredNonPublic++
+			continue
+		}
+		if len(evs) >= want {
+			break
+		}
 		sha := it.SHA
 		shortSHA := sha
 		if len(shortSHA) > 7 {
@@ -530,14 +555,35 @@ func (m *Module) lookupGitHubCommits(ctx context.Context, email string, parts no
 			Metadata: meta,
 		})
 	}
+	if len(evs) == 0 {
+		note := "no public commits matched this author email"
+		if ignoredNonPublic > 0 {
+			note += fmt.Sprintf(" (%d private/internal commit(s) ignored)", ignoredNonPublic)
+		}
+		return providerResult{sources: []models.SourceRun{{Source: "github:commits", Status: "not_found", Note: note}}}
+	}
 	note := fmt.Sprintf("%d public commit(s) returned", len(evs))
-	if total > len(evs) {
-		note += fmt.Sprintf(" (of %d total matches; capped)", total)
+	if ignoredNonPublic > 0 {
+		note += fmt.Sprintf(" (%d private/internal commit(s) ignored)", ignoredNonPublic)
+	}
+	if total > len(evs)+ignoredNonPublic {
+		note += fmt.Sprintf(" (of %d total matches on GitHub; public results capped at %d)", total, want)
 	}
 	return providerResult{
 		evidence: evs,
 		sources:  []models.SourceRun{{Source: "github:commits", Status: "ok", Results: len(evs), Note: note}},
 	}
+}
+
+// commitRepositoryIsPublic reports whether GitHub's own API metadata marks the
+// commit's repository as public. Anything private, internal or otherwise
+// non-public is excluded regardless of token permissions.
+func commitRepositoryIsPublic(it collectors.GitHubCommitItem) bool {
+	if it.Repository.Private {
+		return false
+	}
+	vis := strings.ToLower(strings.TrimSpace(it.Repository.Visibility))
+	return vis == "" || vis == "public"
 }
 
 func providerErrorSource(source string, err error) models.SourceRun {

@@ -11,7 +11,7 @@ import (
 
 // version can be overridden at build time with:
 //
-//	go build -ldflags "-X main.version=1.0.6" ./cmd/anon
+//	go build -ldflags "-X main.version=1.0.7" ./cmd/anon
 var version = cli.Version
 
 func main() {

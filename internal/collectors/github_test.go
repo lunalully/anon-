@@ -41,7 +41,7 @@ func TestGitHubClientMethods(t *testing.T) {
 		if !strings.Contains(r.URL.Query().Get("q"), "author-email:user@example.com") {
 			t.Errorf("commit q = %q", r.URL.Query().Get("q"))
 		}
-		_, _ = w.Write([]byte(`{"total_count":1,"incomplete_results":false,"items":[{"sha":"abcdef1234567","html_url":"https://github.com/alice/repo/commit/abcdef1","repository":{"full_name":"alice/repo","html_url":"https://github.com/alice/repo"},"author":{"login":"alice","html_url":"https://github.com/alice"},"commit":{"author":{"name":"Alice","email":"user@example.com","date":"2026-01-01T00:00:00Z"},"message":"fix: something"}}]}`))
+		_, _ = w.Write([]byte(`{"total_count":1,"incomplete_results":false,"items":[{"sha":"abcdef1234567","html_url":"https://github.com/alice/repo/commit/abcdef1","repository":{"full_name":"alice/repo","html_url":"https://github.com/alice/repo","private":false,"visibility":"public"},"author":{"login":"alice","html_url":"https://github.com/alice"},"commit":{"author":{"name":"Alice","email":"user@example.com","date":"2026-01-01T00:00:00Z"},"message":"fix: something"}}]}`))
 	})
 	mux.HandleFunc("/users/missing", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(404) })
 	mux.HandleFunc("/users/limited", func(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +82,9 @@ func TestGitHubClientMethods(t *testing.T) {
 	if err != nil || total != 1 || len(commits) != 1 || commits[0].Author == nil || commits[0].Author.Login != "alice" || commits[0].Repository.FullName != "alice/repo" {
 		t.Fatalf("SearchCommitsByEmail: %+v total=%d err=%v", commits, total, err)
 	}
+	if commits[0].Repository.Private || commits[0].Repository.Visibility != "public" {
+		t.Errorf("repository visibility fields not decoded: %+v", commits[0].Repository)
+	}
 
 	if _, err := gh.GetUser(ctx, "missing"); !errors.Is(err, ErrGitHubNotFound) {
 		t.Errorf("404 error = %v, want ErrGitHubNotFound", err)
@@ -94,5 +97,25 @@ func TestGitHubClientMethods(t *testing.T) {
 	_, err = gh.GetUser(ctx, "unauth")
 	if err == nil || !strings.Contains(err.Error(), "authentication failed") || strings.Contains(err.Error(), "tok_secret") {
 		t.Errorf("401 error = %v", err)
+	}
+}
+
+func TestGitHubSearchCommitsPerPageClampAndPrivateFields(t *testing.T) {
+	var sawPerPage string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sawPerPage = r.URL.Query().Get("per_page")
+		_, _ = w.Write([]byte(`{"total_count":1,"items":[{"sha":"abc","html_url":"https://github.com/org/secret-repo/commit/abc","repository":{"full_name":"org/secret-repo","private":true,"visibility":"private"},"commit":{"author":{"name":"Alice","email":"user@example.com"},"message":"private work"}}]}`))
+	}))
+	defer srv.Close()
+	gh := NewGitHubClient(newTestClient(nil), "tok", srv.URL)
+	items, total, err := gh.SearchCommitsByEmail(context.Background(), "user@example.com", 250)
+	if err != nil || total != 1 || len(items) != 1 {
+		t.Fatalf("SearchCommitsByEmail: items=%+v total=%d err=%v", items, total, err)
+	}
+	if sawPerPage != "100" {
+		t.Errorf("per_page = %q, want clamp to 100", sawPerPage)
+	}
+	if !items[0].Repository.Private || items[0].Repository.Visibility != "private" {
+		t.Errorf("private repository metadata not decoded: %+v", items[0].Repository)
 	}
 }

@@ -134,11 +134,18 @@ account testing.
      breach directory, no credential data requested/stored. 401/429 mapped to
      explicit source errors.
   4. **GitHub commits** (`sources.email.github_commits`,
-     `sources.email.max_commits`): public commit search `author-email:<email>`;
+     `sources.email.max_commits`): commit search `author-email:<email>`;
      commits become `kind=commit`, `source=github`, value `owner/repo@shortsha`,
      author login/display/profile URL, message snippet, metadata sha/repo/date.
      Notes state author emails are self-reported and can be forged. Unauthenticated
      search quota is 10 requests/minute; rate-limit errors are surfaced.
+     **Public-only policy:** GitHub's commit search may include private/internal
+     repositories visible to an operator token. Every result is checked against
+     GitHub's `repository.private` and `repository.visibility` metadata; private
+     and internal commits are discarded before evidence construction (no repo
+     names/URLs/messages stored), counted only as an "N private/internal commit(s)
+     ignored" note. The client over-fetches candidates (up to `max_commits × 4`,
+     at least 25, capped at 100) so the public limit is filled when possible.
 - **Web references** are collected by the `web` module (planned alongside email).
 - **Notes:** email domain classified coarsely (free webmail / disposable /
   custom-other) and an explicit non-invasiveness statement is attached.

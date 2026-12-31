@@ -4,6 +4,26 @@ All notable changes to ANON are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.7] — 2026-12-31
+
+### Fixed
+
+- **Private GitHub commits no longer reported as public commits (issue #1).**
+  When a GitHub token could see private/internal repositories, commit search
+  results from those repositories were emitted as `GitHub public commit`.
+  - `GitHubCommitItem.Repository` now decodes `private` and `visibility`.
+  - Every commit result is filtered before evidence creation: `private == true`
+    or a non-public/non-empty visibility (for example `private`/`internal`) is
+    discarded. No private repo name, URL, message or author metadata is stored.
+  - The source note reports only an aggregate count of ignored non-public commits.
+  - Commit search over-fetches candidates (`max_commits × 4`, minimum 25, maximum
+    100) so filtering private results does not unnecessarily reduce public results;
+    `per_page` now clamps at GitHub's maximum of 100.
+  - Added regression tests with mixed public/private/internal commit fixtures and
+    documentation updates.
+
+[1.0.7]: https://github.com/lunalully/anon-/releases/tag/v1.0.7
+
 ## [1.0.6] — 2026-12-30
 
 ### Added

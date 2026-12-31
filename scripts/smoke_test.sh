@@ -20,7 +20,7 @@ cfg="${tmp}/config.yaml"
 step() { printf '\033[38;2;77;255;136m[smoke]\033[0m %s\n' "$*"; }
 
 step "version"
-"$bin" version | grep -q '^anon 1\.0\.6'
+"$bin" version | grep -q '^anon 1\.0\.7'
 
 step "config init/set/get/show"
 "$bin" config init --config "$cfg" >/dev/null

@@ -43,7 +43,7 @@ $ anon user torvalds --site github
       limit: Shared usernames are common; matching handles do not establish that accounts belong to the same person.
 ```
 
-ANON is a v1.0.6 implementation: every module listed below is implemented and tested
+ANON is a v1.0.7 implementation: every module listed below is implemented and tested
 against fake servers and/or the real public APIs. Nothing is a mocked module.
 
 ---
@@ -86,7 +86,9 @@ against fake servers and/or the real public APIs. Nothing is a mocked module.
   Wikipedia, Wikidata and GitHub user search.
 - **Email intelligence** — non-invasive public analysis: DNS MX/SPF/DMARC, Gravatar
   public profiles (MD5 hash lookup), documented breach names from Have I Been Pwned
-  (optional API key), public GitHub commit metadata and public web mentions.
+  (optional API key), public GitHub commit metadata (private/internal repos visible
+  to an operator token are filtered out via API visibility metadata) and public web
+  mentions.
 - **Social intelligence** — API-verified accounts on Hacker News, GitLab and Keybase.
 - **GitHub intelligence** — public profile, owned repositories, organizations and
   (deep) recent public events through the official REST API.
@@ -134,7 +136,7 @@ Seven modules are loaded (`anon modules`):
 |---|---|---|---|
 | `username` | Username Intelligence | 563-site manifest (45 curated in fast mode, incl. LinkedIn) | Own probe engine; WAF/authwall detection; negative-control validation |
 | `person` | Person Intelligence | Wikipedia, Wikidata, GitHub user search | Name variants and derived handles are exploratory pivots |
-| `email` | Email Intelligence | DNS, Gravatar, HIBP (optional key), GitHub commits | No account enumeration; breach names only |
+| `email` | Email Intelligence | DNS, Gravatar, HIBP (optional key), GitHub commits (public repos only) | No account enumeration; breach names only; private/internal commits filtered even with token |
 | `social` | Social Intelligence | Hacker News, GitLab, Keybase public APIs | Exact username checks |
 | `github` | GitHub Intelligence | GitHub REST API | Profile, repos, orgs; events in deep mode |
 | `web` | Web & Digital Footprint | DuckDuckGo Instant Answer, HN Algolia, optional Brave / Serper / SearXNG | Permitted APIs only; URL deduplication; LinkedIn `site:` discovery with site-search-capable providers |
@@ -202,7 +204,7 @@ make install               # or: go install ./cmd/anon
 Manual build:
 
 ```bash
-CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.0.6" -o bin/anon ./cmd/anon
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.0.7" -o bin/anon ./cmd/anon
 ```
 
 Cross-compilation works with the usual `GOOS`/`GOARCH` variables because SQLite

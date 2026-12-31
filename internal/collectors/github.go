@@ -96,8 +96,10 @@ type GitHubCommitItem struct {
 	SHA        string `json:"sha"`
 	HTMLURL    string `json:"html_url"`
 	Repository struct {
-		FullName string `json:"full_name"`
-		HTMLURL  string `json:"html_url"`
+		FullName   string `json:"full_name"`
+		HTMLURL    string `json:"html_url"`
+		Private    bool   `json:"private"`
+		Visibility string `json:"visibility"`
 	} `json:"repository"`
 	Author *struct {
 		Login   string `json:"login"`
@@ -282,10 +284,17 @@ func (g *GitHubClient) SearchUsers(ctx context.Context, query string, perPage in
 	return res.Items, res.TotalCount, nil
 }
 
-// SearchCommitsByEmail finds public commits whose author email matches.
+// SearchCommitsByEmail searches commits whose author email matches. When a
+// token is configured, GitHub's search API may also return commits from private
+// or internal repositories visible to that token. Callers must enforce a
+// public-only policy using Repository.Private and Repository.Visibility before
+// emitting evidence.
 func (g *GitHubClient) SearchCommitsByEmail(ctx context.Context, email string, perPage int) ([]GitHubCommitItem, int, error) {
-	if perPage <= 0 || perPage > 50 {
+	if perPage <= 0 {
 		perPage = 10
+	}
+	if perPage > 100 {
+		perPage = 100
 	}
 	var res githubSearchCommits
 	q := url.QueryEscape("author-email:" + email)
